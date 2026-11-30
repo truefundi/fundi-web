@@ -14,7 +14,6 @@ function actorFromUser(user: {
   id: string;
   fullName: string;
   email: string;
-  role: 'ADMIN';
 }): ApprovalActor {
   return {
     id: user.id,

@@ -3,18 +3,39 @@ import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Button } from './Button';
 
-export function Table({ children }: { children: React.ReactNode }) {
+export function Table({
+  children,
+  minWidth = 720,
+}: {
+  children: React.ReactNode;
+  /** Minimum table width in pixels. Use a larger value for dense matrices. */
+  minWidth?: number;
+}) {
   return (
     <div className="overflow-x-auto">
-      <table className="w-full min-w-[720px] border-collapse text-left text-sm">{children}</table>
+      <table
+        className="w-full border-collapse text-left text-sm"
+        style={{ minWidth }}
+      >
+        {children}
+      </table>
     </div>
   );
 }
 
-export function Th({ children, className }: { children?: React.ReactNode; className?: string }) {
+export function Th({
+  children,
+  className,
+  colSpan,
+}: {
+  children?: React.ReactNode;
+  className?: string;
+  colSpan?: number;
+}) {
   return (
     <th
       scope="col"
+      colSpan={colSpan}
       className={cn(
         'border-b border-slate-200 bg-slate-50 px-4 py-3 text-xs font-semibold uppercase tracking-wider text-slate-500',
         className,
@@ -25,8 +46,23 @@ export function Th({ children, className }: { children?: React.ReactNode; classN
   );
 }
 
-export function Td({ children, className }: { children?: React.ReactNode; className?: string }) {
-  return <td className={cn('border-b border-slate-100 px-4 py-3 align-middle', className)}>{children}</td>;
+export function Td({
+  children,
+  className,
+  colSpan,
+}: {
+  children?: React.ReactNode;
+  className?: string;
+  colSpan?: number;
+}) {
+  return (
+    <td
+      colSpan={colSpan}
+      className={cn('border-b border-slate-100 px-4 py-3 align-middle', className)}
+    >
+      {children}
+    </td>
+  );
 }
 
 /** Row that navigates on click and via Enter/Space. */

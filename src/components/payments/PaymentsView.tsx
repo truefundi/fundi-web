@@ -498,7 +498,7 @@ export function PaymentsView() {
   };
 
   return (
-    <RoleGuard requiredPermission="manage:finance">
+    <RoleGuard requiredPermission="payments.view">
       <PageHeader
         title="Payments & Finance"
         description="Manage booking fees, manual pay code & mobile money claims, technician payouts, and staff payroll."

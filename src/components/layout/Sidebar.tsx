@@ -6,7 +6,6 @@ import { usePathname } from 'next/navigation';
 import { X } from 'lucide-react';
 import { navigation } from '@/config/navigation';
 import { useAuth } from '@/context/AuthContext';
-import { hasPermission, type UserRole } from '@/types/user';
 import { cn } from '@/lib/utils';
 
 function isActive(pathname: string, href: string): boolean {
@@ -15,15 +14,13 @@ function isActive(pathname: string, href: string): boolean {
 
 export function Sidebar({ open, onClose }: { open: boolean; onClose: () => void }) {
   const pathname = usePathname();
-  const { user } = useAuth();
-
-  const effectiveRole = ((user as { staffRole?: UserRole } | null)?.staffRole ?? user?.role) as UserRole | undefined;
+  const { hasPermission } = useAuth();
 
   const filteredNavigation = navigation
     .map((section) => ({
       ...section,
       items: section.items.filter(
-        (item) => !item.permission || hasPermission(effectiveRole, item.permission),
+        (item) => !item.permission || hasPermission(item.permission),
       ),
     }))
     .filter((section) => section.items.length > 0);

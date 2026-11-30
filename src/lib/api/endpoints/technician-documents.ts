@@ -89,10 +89,6 @@ export const technicianDocumentsApi = {
     return fetchAdminBlob(`/admin/technicians/${technicianId}/picture`);
   },
 
-  async downloadProfilePicture(technicianId: string): Promise<Blob> {
-    return fetchAdminBlob(`/admin/technicians/${technicianId}/picture`);
-  },
-
   async list(
     technicianId: string,
     signal?: AbortSignal,

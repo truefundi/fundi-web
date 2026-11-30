@@ -17,13 +17,13 @@ import {
   History,
   type LucideIcon,
 } from "lucide-react";
-import type { Permission } from "@/types/user";
+import type { PermissionKey } from "@/types/staff";
 
 export type NavItem = {
   label: string;
   href: string;
   icon: LucideIcon;
-  permission?: Permission; // Omit if accessible to all staff
+  permission?: PermissionKey; // Omit if accessible to all staff
 };
 
 export type NavSection = {
@@ -40,36 +40,36 @@ export const navigation: NavSection[] = [
   {
     title: "Operations",
     items: [
-      { label: "Jobs", href: "/admin/jobs", icon: Briefcase, permission: "view:jobs" },
-      { label: "Chats", href: "/admin/chats", icon: MessageSquare, permission: "manage:requests" },
-      { label: "Broadcasts", href: "/admin/broadcasts", icon: Radio, permission: "manage:requests" },
-      { label: "Matching", href: "/admin/matching", icon: GitMerge, permission: "manage:requests" },
-      { label: "Disputes", href: "/admin/disputes", icon: Scale, permission: "manage:requests" },
-      { label: "Ratings", href: "/admin/ratings", icon: Star, permission: "view:jobs" },
+      { label: "Jobs", href: "/admin/jobs", icon: Briefcase, permission: "jobs.view" },
+      { label: "Chats", href: "/admin/chats", icon: MessageSquare, permission: "chat.view" },
+      { label: "Broadcasts", href: "/admin/broadcasts", icon: Radio, permission: "broadcasts.view" },
+      { label: "Matching", href: "/admin/matching", icon: GitMerge, permission: "jobs.view" },
+      { label: "Disputes", href: "/admin/disputes", icon: Scale, permission: "disputes.view" },
+      { label: "Ratings", href: "/admin/ratings", icon: Star, permission: "ratings.view" },
     ],
   },
   {
     title: "People",
     items: [
-      { label: "Technicians", href: "/admin/technicians", icon: Wrench, permission: "manage:technicians" },
-      { label: "Customers", href: "/admin/customers", icon: Users, permission: "manage:customers" },
-      { label: "Staff", href: "/admin/staff", icon: ShieldCheck, permission: "manage:staff" },
+      { label: "Technicians", href: "/admin/technicians", icon: Wrench, permission: "technicians.view" },
+      { label: "Customers", href: "/admin/customers", icon: Users, permission: "users.view" },
+      { label: "Staff", href: "/admin/staff", icon: ShieldCheck, permission: "staff.view" },
     ],
   },
 {
     title: "Business",
     items: [
-      { label: "Categories", href: "/admin/categories", icon: Tags, permission: "manage:categories" },
-      { label: "Landing Ads", href: "/admin/ads", icon: Megaphone, permission: "manage:categories" },
-      { label: "Payments", href: "/admin/payments", icon: CreditCard, permission: "manage:finance" },
-      { label: "Service Records", href: "/admin/records", icon: FileText, permission: "view:jobs" },
+      { label: "Categories", href: "/admin/categories", icon: Tags, permission: "catalog.view" },
+      { label: "Landing Ads", href: "/admin/ads", icon: Megaphone, permission: "ads.view" },
+      { label: "Payments", href: "/admin/payments", icon: CreditCard, permission: "payments.view" },
+      { label: "Service Records", href: "/admin/records", icon: FileText, permission: "jobs.view" },
     ],
   },
   {
     title: "System",
     items: [
-      { label: "Users", href: "/admin/users", icon: UserCog, permission: "manage:staff" },
-      { label: "Audit Logs", href: "/admin/audit-logs", icon: History, permission: "view:audit_logs" },
+      { label: "Users", href: "/admin/users", icon: UserCog, permission: "users.view" },
+      { label: "Audit Logs", href: "/admin/audit-logs", icon: History, permission: "audit.view" },
     ],
   },
 ];

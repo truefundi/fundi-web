@@ -1,32 +1,37 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  Plus,
-  Users,
-  ShieldCheck,
-  UserCheck,
-  Headset,
-  Calculator,
-  Pencil,
-  Trash2,
-  ChevronDown,
   Ban,
+  Calculator,
+  Check,
   CheckCircle2,
+  ChevronDown,
+  Headset,
+  Lock,
+  Minus,
+  Pencil,
+  Plus,
+  RotateCcw,
+  ShieldCheck,
+  Trash2,
+  UserCheck,
+  Users,
 } from "lucide-react";
-import { USER_ROLE_LABELS, type UserRole } from "@/types/user";
 import { AccountStatusBadge } from "@/components/accounts/AccountStatus";
 import { UserFormDialog } from "@/components/users/UserFormDialog";
 import {
   Avatar,
   Button,
-  Modal,
   Card,
   ChipGroup,
   EmptyState,
   ErrorState,
+  Modal,
   PageHeader,
+  Pagination,
   SearchInput,
+  StatCard,
   Table,
   TableSkeleton,
   Td,
@@ -35,34 +40,126 @@ import {
   useToast,
 } from "@/components/ui";
 import { DEFAULT_PAGE_SIZE } from "@/config/pagination";
+import { useAuth } from "@/context/AuthContext";
 import {
-  isProtectedSuperAdmin,
-  useDeleteUser,
-  useUpdateUserStatus,
-  useUsers,
-  type ManagedStaffRecord,
-} from "@/hooks/useUsers";
+  useApplyStaffRoleDefaults,
+  useClearStaffPermissions,
+  useDeleteStaff,
+  usePermissionCatalog,
+  useStaffList,
+  useUpdateStaffPermissions,
+  useUpdateStaffStatus,
+} from "@/hooks/useStaff";
 import { useDebouncedValue, useUrlFilters } from "@/hooks/useUrlFilters";
-import { cn, formatDate, formatPhone } from "@/lib/utils";
+import { isProtectedSuperAdmin } from "@/hooks/useUsers";
+import { cn, formatPhone } from "@/lib/utils";
+import type { AccountStatus } from "@/types/customer";
 import {
-  ACCOUNT_STATUSES,
-  ACCOUNT_STATUS_LABEL,
-  type AccountStatus,
-} from "@/types/customer";
+  ASSIGNABLE_PERMISSION_KEYS,
+  PERMISSION_MODULE_ORDER,
+  STAFF_ROLES,
+  STAFF_ROLE_LABELS,
+  isStaffRole,
+  moduleLabel,
+  type PermissionKey,
+  type StaffRole,
+  type StaffSummary,
+} from "@/types/staff";
 
-const FILTER_KEYS = ["search", "role", "status"] as const;
-const STAFF_ROLES: UserRole[] = ["SUPER_ADMIN", "ADMIN", "ACCOUNTANT"];
+const FILTER_KEYS = ["search", "role"] as const;
+
+type MatrixPermission = {
+  key: PermissionKey;
+  name: string;
+  description: string;
+};
+
+type MatrixGroup = {
+  module: string;
+  label: string;
+  permissions: MatrixPermission[];
+};
+
+function actionLabel(key: PermissionKey): string {
+  const action = key.split(".")[1] ?? key;
+  return action.charAt(0).toUpperCase() + action.slice(1);
+}
+
+function PermissionToggle({
+  enabled,
+  readOnly,
+  disabled,
+  label,
+  onChange,
+}: {
+  enabled: boolean;
+  readOnly: boolean;
+  disabled?: boolean;
+  label: string;
+  onChange: () => void;
+}) {
+  if (readOnly) {
+    return (
+      <span
+        className={cn(
+          "inline-flex h-5 w-5 items-center justify-center rounded-full",
+          enabled
+            ? "bg-emerald-50 text-emerald-600"
+            : "bg-slate-100 text-slate-400",
+        )}
+        title={enabled ? "Enabled" : "Disabled"}
+        aria-label={`${label}: ${enabled ? "enabled" : "disabled"}`}
+      >
+        {enabled ? (
+          <Check className="h-3.5 w-3.5" aria-hidden />
+        ) : (
+          <Minus className="h-3.5 w-3.5" aria-hidden />
+        )}
+      </span>
+    );
+  }
+
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={enabled}
+      aria-label={label}
+      disabled={disabled}
+      onClick={onChange}
+      className={cn(
+        "relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors",
+        "focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-1",
+        enabled ? "bg-emerald-500" : "bg-slate-200",
+        disabled && "cursor-not-allowed opacity-50",
+      )}
+    >
+      <span
+        className={cn(
+          "inline-block h-4 w-4 transform rounded-full bg-white shadow-sm transition-transform",
+          enabled ? "translate-x-[18px]" : "translate-x-0.5",
+        )}
+      />
+    </button>
+  );
+}
 
 function StaffRowActionsDropdown({
-  user,
+  staff,
+  canManage,
   disabled,
   onEdit,
+  onApplyDefaults,
+  onClearPermissions,
   onToggleStatus,
   onDelete,
 }: {
-  user: ManagedStaffRecord;
+  staff: StaffSummary;
+  canManage: boolean;
   disabled: boolean;
   onEdit: () => void;
+  onApplyDefaults: () => void;
+  onClearPermissions: () => void;
   onToggleStatus: (nextStatus: AccountStatus) => void;
   onDelete: () => void;
 }) {
@@ -78,8 +175,8 @@ function StaffRowActionsDropdown({
     const btn = buttonRef.current;
     if (!btn) return;
     const rect = btn.getBoundingClientRect();
-    const menuWidth = 176;
-    const menuHeight = 132;
+    const menuWidth = 208;
+    const menuHeight = 280;
     const padding = 12;
 
     const left = Math.min(
@@ -128,11 +225,14 @@ function StaffRowActionsDropdown({
     };
   }, [open]);
 
-  const protectedUser = isProtectedSuperAdmin(user);
-  const isSuspended = user.status === ("suspended" as AccountStatus);
-  const nextStatus: AccountStatus = isSuspended
-    ? ("active" as AccountStatus)
-    : ("suspended" as AccountStatus);
+  const protectedStaff = isProtectedSuperAdmin(staff);
+  const isActive = staff.status === "active";
+  const nextStatus: AccountStatus = isActive ? "suspended" : "active";
+  const permissionActionsDisabled = !canManage || staff.superAdmin;
+  const accountActionsDisabled = !canManage || protectedStaff;
+
+  const itemClass =
+    "flex w-full items-center gap-2.5 px-3.5 py-2 text-left text-sm text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40";
 
   return (
     <div className="relative inline-block text-left">
@@ -157,41 +257,74 @@ function StaffRowActionsDropdown({
           ref={menuRef}
           role="menu"
           style={{ top: `${menuPos.top}px`, left: `${menuPos.left}px` }}
-          className="fixed z-50 w-44 rounded-xl border border-slate-200 bg-white py-1 shadow-xl ring-1 ring-black/5"
+          className="fixed z-50 w-52 rounded-xl border border-slate-200 bg-white py-1 shadow-xl ring-1 ring-black/5"
         >
           <button
             type="button"
             role="menuitem"
+            disabled={!canManage}
             onClick={() => {
               setOpen(false);
               onEdit();
             }}
-            className="flex w-full items-center gap-2.5 px-3.5 py-2 text-left text-sm text-slate-700 hover:bg-slate-50"
+            className={itemClass}
           >
             <Pencil className="h-4 w-4 text-slate-500" />
-            Edit
+            Edit details
           </button>
 
           <button
             type="button"
             role="menuitem"
-            disabled={protectedUser}
+            disabled={permissionActionsDisabled}
             onClick={() => {
-              if (protectedUser) return;
+              if (permissionActionsDisabled) return;
+              setOpen(false);
+              onApplyDefaults();
+            }}
+            className={itemClass}
+          >
+            <RotateCcw className="h-4 w-4 text-slate-500" />
+            Apply role defaults
+          </button>
+
+          <button
+            type="button"
+            role="menuitem"
+            disabled={permissionActionsDisabled}
+            onClick={() => {
+              if (permissionActionsDisabled) return;
+              setOpen(false);
+              onClearPermissions();
+            }}
+            className={itemClass}
+          >
+            <Ban className="h-4 w-4 text-slate-500" />
+            Clear permissions
+          </button>
+
+          <div className="my-1 border-t border-slate-100" />
+
+          <button
+            type="button"
+            role="menuitem"
+            disabled={accountActionsDisabled}
+            onClick={() => {
+              if (accountActionsDisabled) return;
               setOpen(false);
               onToggleStatus(nextStatus);
             }}
-            className="flex w-full items-center gap-2.5 px-3.5 py-2 text-left text-sm text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+            className={itemClass}
           >
-            {isSuspended ? (
-              <>
-                <CheckCircle2 className="h-4 w-4 text-emerald-600" />
-                Activate
-              </>
-            ) : (
+            {isActive ? (
               <>
                 <Ban className="h-4 w-4 text-amber-600" />
                 Suspend
+              </>
+            ) : (
+              <>
+                <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+                Activate
               </>
             )}
           </button>
@@ -201,9 +334,9 @@ function StaffRowActionsDropdown({
           <button
             type="button"
             role="menuitem"
-            disabled={protectedUser}
+            disabled={accountActionsDisabled}
             onClick={() => {
-              if (protectedUser) return;
+              if (accountActionsDisabled) return;
               setOpen(false);
               onDelete();
             }}
@@ -220,63 +353,152 @@ function StaffRowActionsDropdown({
 
 export function StaffView() {
   const toast = useToast();
+  const { isSuperAdmin } = useAuth();
   const { values, page, setParams } = useUrlFilters(FILTER_KEYS);
   const [search, setSearch] = useState(values.search ?? "");
-  const [isAddUserOpen, setIsAddUserOpen] = useState(false);
-  const [editingStaff, setEditingStaff] = useState<ManagedStaffRecord | null>(
-    null,
-  );
-  const [deletingStaff, setDeletingStaff] = useState<ManagedStaffRecord | null>(
-    null,
-  );
+  const [isAddStaffOpen, setIsAddStaffOpen] = useState(false);
+  const [editingStaff, setEditingStaff] = useState<StaffSummary | null>(null);
+  const [deletingStaff, setDeletingStaff] = useState<StaffSummary | null>(null);
+  const [permissionAction, setPermissionAction] = useState<{
+    type: "defaults" | "clear";
+    staff: StaffSummary;
+  } | null>(null);
   const debouncedSearch = useDebouncedValue(search);
 
   useEffect(() => {
-    if (debouncedSearch !== (values.search ?? ""))
+    if (debouncedSearch !== (values.search ?? "")) {
       setParams({ search: debouncedSearch });
+    }
   }, [debouncedSearch, values.search, setParams]);
 
-  const role = STAFF_ROLES.find((candidate) => candidate === values.role);
-  const status = ACCOUNT_STATUSES.find(
-    (candidate) => candidate === values.status,
+  const role: StaffRole | undefined = isStaffRole(values.role)
+    ? values.role
+    : undefined;
+
+  const { data, isLoading, isError, error, refetch, isFetching } = useStaffList({
+    page,
+    limit: DEFAULT_PAGE_SIZE,
+    role,
+    search: values.search,
+  });
+
+  const { data: catalog } = usePermissionCatalog();
+  const updatePermissions = useUpdateStaffPermissions();
+  const applyDefaults = useApplyStaffRoleDefaults();
+  const clearPermissions = useClearStaffPermissions();
+  const updateStatus = useUpdateStaffStatus();
+  const deleteStaff = useDeleteStaff();
+
+  const canManage = isSuperAdmin;
+
+  const permissionGroups = useMemo<MatrixGroup[]>(() => {
+    if (catalog && catalog.length > 0) {
+      return catalog
+        .map((group) => ({
+          module: group.module,
+          label: moduleLabel(group.module),
+          permissions: group.permissions
+            .filter((permission) => permission.key !== "staff.manage")
+            .map((permission) => ({
+              key: permission.key,
+              name: permission.name || actionLabel(permission.key),
+              description: permission.description,
+            })),
+        }))
+        .filter((group) => group.permissions.length > 0);
+    }
+
+    return PERMISSION_MODULE_ORDER.map((module) => ({
+      module,
+      label: moduleLabel(module),
+      permissions: ASSIGNABLE_PERMISSION_KEYS.filter((key) =>
+        key.startsWith(`${module}.`),
+      ).map((key) => ({
+        key,
+        name: actionLabel(key),
+        description: "",
+      })),
+    })).filter((group) => group.permissions.length > 0);
+  }, [catalog]);
+
+  const permissionKeys = useMemo(
+    () => permissionGroups.flatMap((group) => group.permissions.map((p) => p.key)),
+    [permissionGroups],
   );
 
-  const { data, isLoading, isError, error, refetch, isFetching } = useUsers({
-    search: values.search,
-    role,
-    status,
-    page,
-    pageSize: DEFAULT_PAGE_SIZE,
-  });
-  const updateStatus = useUpdateUserStatus();
-  const deleteUser = useDeleteUser();
-  const hasFilters = Boolean(values.search || role || status);
+  const staffItems = useMemo(() => data?.data ?? [], [data]);
+  const totalStaff = data?.pagination.total ?? 0;
+  const hasFilters = Boolean(values.search || role);
 
-  const staffItems = (
-    (data?.items ?? []) as unknown as ManagedStaffRecord[]
-  ).filter((u) => STAFF_ROLES.includes(u.role as UserRole));
+  const roleCounts = useMemo(() => {
+    const counts: Record<StaffRole, number> = {
+      SUPER_ADMIN: 0,
+      ADMIN: 0,
+      ACCOUNTANT: 0,
+      SUPPORT: 0,
+    };
+    for (const member of staffItems) counts[member.role] += 1;
+    return counts;
+  }, [staffItems]);
 
-  const activePage = data?.page ?? page;
-  const activePageSize = data?.pageSize ?? DEFAULT_PAGE_SIZE;
+  const handleTogglePermission = async (
+    staff: StaffSummary,
+    permission: PermissionKey,
+    enabled: boolean,
+  ) => {
+    try {
+      await updatePermissions.mutateAsync({
+        staffId: staff.id,
+        permission,
+        enabled,
+      });
+    } catch (err: unknown) {
+      toast(
+        err instanceof Error ? err.message : "Could not update permission",
+        "error",
+      );
+    }
+  };
 
   const handleToggleStatus = async (
-    user: ManagedStaffRecord,
+    staff: StaffSummary,
     nextStatus: AccountStatus,
   ) => {
     try {
-      await updateStatus.mutateAsync({
-        id: user.id,
-        role: user.role,
-        status: nextStatus,
-      });
+      await updateStatus.mutateAsync({ staffId: staff.id, status: nextStatus });
       toast(
-        `${user.name} ${nextStatus === "suspended" as AccountStatus ? "suspended" : "activated"}`,
+        `${staff.fullName} ${nextStatus === "suspended" ? "suspended" : "activated"}`,
         "success",
       );
     } catch (err: unknown) {
-      const message =
-        err instanceof Error ? err.message : "Could not update staff status";
-      toast(message, "error");
+      toast(
+        err instanceof Error ? err.message : "Could not update staff status",
+        "error",
+      );
+    }
+  };
+
+  const confirmPermissionAction = async () => {
+    if (!permissionAction) return;
+    const { type, staff } = permissionAction;
+
+    try {
+      if (type === "defaults") {
+        await applyDefaults.mutateAsync({ staffId: staff.id, role: staff.role });
+        toast(
+          `${STAFF_ROLE_LABELS[staff.role]} defaults applied to ${staff.fullName}`,
+          "success",
+        );
+      } else {
+        await clearPermissions.mutateAsync({ staffId: staff.id });
+        toast(`All permissions cleared for ${staff.fullName}`, "success");
+      }
+      setPermissionAction(null);
+    } catch (err: unknown) {
+      toast(
+        err instanceof Error ? err.message : "Could not update permissions",
+        "error",
+      );
     }
   };
 
@@ -288,101 +510,81 @@ export function StaffView() {
       return;
     }
     try {
-      await deleteUser.mutateAsync(deletingStaff.id);
-      toast(`${deletingStaff.name} removed from staff`, "success");
+      await deleteStaff.mutateAsync(deletingStaff.id);
+      toast(`${deletingStaff.fullName} removed from staff`, "success");
       setDeletingStaff(null);
     } catch (err: unknown) {
-      const message =
-        err instanceof Error ? err.message : "Could not delete staff member";
-      toast(message, "error");
+      toast(
+        err instanceof Error ? err.message : "Could not delete staff member",
+        "error",
+      );
     }
   };
+
+  const permissionActionPending =
+    applyDefaults.isPending || clearPermissions.isPending;
 
   return (
     <>
       <PageHeader
         title="Staff Management"
-        description="Manage internal administrative staff, support admins, and accountants."
+        description="Control which staff members can access each part of the dashboard. Roles supply suggestions; only a Super Admin can grant access."
         actions={
-          <Button onClick={() => setIsAddUserOpen(true)}>
-            <Plus className="h-4 w-4 mr-2" />
-            Add staff member
-          </Button>
+          canManage ? (
+            <Button onClick={() => setIsAddStaffOpen(true)}>
+              <Plus className="mr-2 h-4 w-4" />
+              Add staff member
+            </Button>
+          ) : undefined
         }
       />
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4 mb-6">
-        <Card className="p-4 flex items-center justify-between">
-          <div>
-            <p className="text-xs font-medium uppercase tracking-wider text-slate-500">
-              Total Staff
-            </p>
-            <p className="mt-1 text-2xl font-semibold text-slate-900">
-              {isLoading ? "..." : staffItems.length}
-            </p>
-          </div>
-          <div className="rounded-xl bg-purple-50 p-3 text-purple-600">
-            <ShieldCheck className="h-6 w-6" />
-          </div>
-        </Card>
+      {!canManage && (
+        <div className="mb-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+          You can view staff access, but only a Super Admin can change roles,
+          status, or permissions.
+        </div>
+      )}
 
-        <Card className="p-4 flex items-center justify-between">
-          <div>
-            <p className="text-xs font-medium uppercase tracking-wider text-slate-500">
-              Super Admins
-            </p>
-            <p className="mt-1 text-2xl font-semibold text-slate-900">
-              {isLoading
-                ? "..."
-                : staffItems.filter((u) => u.role === "SUPER_ADMIN").length}
-            </p>
-          </div>
-          <div className="rounded-xl bg-blue-50 p-3 text-blue-600">
-            <UserCheck className="h-6 w-6" />
-          </div>
-        </Card>
-
-        <Card className="p-4 flex items-center justify-between">
-          <div>
-            <p className="text-xs font-medium uppercase tracking-wider text-slate-500">
-              Admins (Support)
-            </p>
-            <p className="mt-1 text-2xl font-semibold text-slate-900">
-              {isLoading
-                ? "..."
-                : staffItems.filter((u) => u.role === "ADMIN").length}
-            </p>
-          </div>
-          <div className="rounded-xl bg-amber-50 p-3 text-amber-600">
-            <Headset className="h-6 w-6" />
-          </div>
-        </Card>
-
-        <Card className="p-4 flex items-center justify-between">
-          <div>
-            <p className="text-xs font-medium uppercase tracking-wider text-slate-500">
-              Accountants
-            </p>
-            <p className="mt-1 text-2xl font-semibold text-slate-900">
-              {isLoading
-                ? "..."
-                : staffItems.filter((u) => u.role === "ACCOUNTANT").length}
-            </p>
-          </div>
-          <div className="rounded-xl bg-emerald-50 p-3 text-emerald-600">
-            <Calculator className="h-6 w-6" />
-          </div>
-        </Card>
+      <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-5">
+        <StatCard
+          label="Total staff"
+          value={totalStaff}
+          hint="All staff accounts"
+          icon={ShieldCheck}
+          loading={isLoading}
+        />
+        <StatCard
+          label="Super Admins"
+          value={roleCounts.SUPER_ADMIN}
+          hint="On this page"
+          icon={UserCheck}
+          loading={isLoading}
+        />
+        <StatCard
+          label="Admins"
+          value={roleCounts.ADMIN}
+          hint="On this page"
+          icon={Users}
+          loading={isLoading}
+        />
+        <StatCard
+          label="Accountants"
+          value={roleCounts.ACCOUNTANT}
+          hint="On this page"
+          icon={Calculator}
+          loading={isLoading}
+        />
+        <StatCard
+          label="Support"
+          value={roleCounts.SUPPORT}
+          hint="On this page"
+          icon={Headset}
+          loading={isLoading}
+        />
       </div>
 
       <div className="mb-4 space-y-3">
-        <ChipGroup
-          label="Role"
-          options={STAFF_ROLES}
-          value={role}
-          onChange={(value) => setParams({ role: value })}
-          getLabel={(value) => USER_ROLE_LABELS[value as UserRole]}
-        />
         <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
           <SearchInput
             value={search}
@@ -391,13 +593,18 @@ export function StaffView() {
             className="lg:w-96"
           />
           <ChipGroup
-            label="Status"
-            options={ACCOUNT_STATUSES}
-            value={status}
-            onChange={(value) => setParams({ status: value })}
-            getLabel={(value: AccountStatus) => ACCOUNT_STATUS_LABEL[value]}
+            label="Role"
+            options={STAFF_ROLES}
+            value={role}
+            onChange={(value) => setParams({ role: value })}
+            getLabel={(value) => STAFF_ROLE_LABELS[value]}
           />
         </div>
+        <p className="flex items-center gap-1.5 text-xs text-slate-500">
+          <Lock className="h-3.5 w-3.5" aria-hidden />
+          The <code className="rounded bg-slate-100 px-1">staff.manage</code>{" "}
+          permission is reserved for Super Admins and cannot be delegated.
+        </p>
       </div>
 
       <Card
@@ -419,81 +626,179 @@ export function StaffView() {
             }
           />
         ) : (
-          <Table>
-            <thead>
-              <tr>
-                <Th className="w-12">#</Th>
-                <Th>Staff Member</Th>
-                <Th>Contact</Th>
-                <Th>Role</Th>
-                <Th>Status</Th>
-                <Th>Joined</Th>
-                <Th className="text-right">Actions</Th>
-              </tr>
-            </thead>
-            <tbody>
-              {isLoading || !data ? (
-                <TableSkeleton columns={7} />
-              ) : (
-                staffItems.map((user, index) => {
-                  const rowNumber =
-                    (activePage - 1) * activePageSize + index + 1;
-
-                  return (
-                    <Tr key={`${user.role}-${user.id}`}>
-                      <Td className="whitespace-nowrap text-xs font-medium text-slate-400">
-                        {rowNumber}
-                      </Td>
-                      <Td>
-                        <div className="flex items-center gap-3">
-                          <Avatar name={user.name} />
-                          <p className="truncate font-medium text-slate-900">
-                            {user.name}
+          <>
+            <Table
+              minWidth={Math.max(1200, 760 + permissionKeys.length * 56)}
+            >
+              <thead>
+                <tr>
+                  <Th className="min-w-[210px]">Staff member</Th>
+                  <Th className="min-w-[180px]">Contact</Th>
+                  <Th className="w-24">Role</Th>
+                  <Th className="w-28">Status</Th>
+                  {permissionGroups.map((group) => (
+                    <Th
+                      key={group.module}
+                      colSpan={group.permissions.length}
+                      className="border-l border-slate-200 text-center"
+                    >
+                      {group.label}
+                    </Th>
+                  ))}
+                  <Th className="w-28 text-right">Actions</Th>
+                </tr>
+                <tr>
+                  <Th />
+                  <Th />
+                  <Th />
+                  <Th />
+                  {permissionGroups.flatMap((group) =>
+                    group.permissions.map((permission) => (
+                      <Th
+                        key={permission.key}
+                        className="border-l border-slate-100 px-1 text-center"
+                      >
+                        <span
+                          className="block text-[10px] font-semibold leading-tight tracking-normal text-slate-500"
+                          title={permission.description}
+                        >
+                          {permission.name}
+                        </span>
+                      </Th>
+                    )),
+                  )}
+                  <Th />
+                </tr>
+              </thead>
+              <tbody>
+                {isLoading || !data ? (
+                  <TableSkeleton
+                    columns={4 + permissionKeys.length + 1}
+                  />
+                ) : (
+                  staffItems.map((member) => {
+                    return (
+                      <Tr key={member.id}>
+                        <Td>
+                          <div className="flex items-center gap-3">
+                            <Avatar name={member.fullName} />
+                            <div className="min-w-0">
+                              <p className="truncate font-medium text-slate-900">
+                                {member.fullName}
+                              </p>
+                              <p className="text-xs text-slate-500">
+                                {STAFF_ROLE_LABELS[member.role]}
+                              </p>
+                            </div>
+                          </div>
+                        </Td>
+                        <Td>
+                          <p className="whitespace-nowrap text-slate-900">
+                            {formatPhone(member.phoneNumber) ||
+                              member.phoneNumber ||
+                              "No phone"}
                           </p>
-                        </div>
-                      </Td>
-                      <Td>
-                        <p className="whitespace-nowrap text-slate-900">
-                          {formatPhone(user.phone) || user.phone || "No phone"}
-                        </p>
-                        <p className="whitespace-nowrap text-xs text-slate-500">
-                          {user.email ?? "No email"}
-                        </p>
-                      </Td>
-                      <Td className="text-slate-600 font-medium">
-                        {USER_ROLE_LABELS[
-                          user.role as keyof typeof USER_ROLE_LABELS
-                        ] ?? user.role}
-                      </Td>
-                      <Td>
-                        <AccountStatusBadge status={user.status} />
-                      </Td>
-                      <Td className="whitespace-nowrap text-slate-600">
-                        {formatDate(user.createdAt)}
-                      </Td>
-                      <Td className="text-right">
-                        <StaffRowActionsDropdown
-                          user={user}
-                          disabled={updateStatus.isPending || deleteUser.isPending}
-                          onEdit={() => setEditingStaff(user)}
-                          onToggleStatus={(nextStatus) =>
-                            handleToggleStatus(user, nextStatus)
-                          }
-                          onDelete={() => setDeletingStaff(user)}
-                        />
-                      </Td>
-                    </Tr>
-                  );
-                })
-              )}
-            </tbody>
-          </Table>
+                          <p className="whitespace-nowrap text-xs text-slate-500">
+                            {member.email ?? "No email"}
+                          </p>
+                        </Td>
+                        <Td className="whitespace-nowrap font-medium text-slate-600">
+                          {STAFF_ROLE_LABELS[member.role]}
+                        </Td>
+                        <Td>
+                          <AccountStatusBadge status={member.status} />
+                        </Td>
+
+                        {member.superAdmin ? (
+                          <Td
+                            colSpan={permissionKeys.length}
+                            className="border-l border-slate-100 text-center"
+                          >
+                            <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1 text-xs font-medium text-emerald-700">
+                              <ShieldCheck className="h-3.5 w-3.5" aria-hidden />
+                              Full access — implicit and locked
+                            </span>
+                          </Td>
+                        ) : (
+                          permissionGroups.flatMap((group) =>
+                            group.permissions.map((permission) => {
+                              const enabled = member.assignedPermissions.includes(
+                                permission.key,
+                              );
+
+                              return (
+                                <Td
+                                  key={permission.key}
+                                  className="border-l border-slate-100 px-2 text-center"
+                                >
+                                  <PermissionToggle
+                                    enabled={enabled}
+                                    readOnly={!canManage}
+                                    disabled={updatePermissions.isPending}
+                                    label={`${permission.name} — ${group.label} for ${member.fullName}`}
+                                    onChange={() =>
+                                      handleTogglePermission(
+                                        member,
+                                        permission.key,
+                                        !enabled,
+                                      )
+                                    }
+                                  />
+                                </Td>
+                              );
+                            }),
+                          )
+                        )}
+
+                        <Td className="text-right">
+                          <StaffRowActionsDropdown
+                            staff={member}
+                            canManage={canManage}
+                            disabled={
+                              updateStatus.isPending || deleteStaff.isPending
+                            }
+                            onEdit={() => setEditingStaff(member)}
+                            onApplyDefaults={() =>
+                              setPermissionAction({
+                                type: "defaults",
+                                staff: member,
+                              })
+                            }
+                            onClearPermissions={() =>
+                              setPermissionAction({
+                                type: "clear",
+                                staff: member,
+                              })
+                            }
+                            onToggleStatus={(nextStatus) =>
+                              handleToggleStatus(member, nextStatus)
+                            }
+                            onDelete={() => setDeletingStaff(member)}
+                          />
+                        </Td>
+                      </Tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </Table>
+
+            {data && (
+              <Pagination
+                page={data.pagination.page}
+                pageSize={data.pagination.limit}
+                total={data.pagination.total}
+                onPageChange={(nextPage) => setParams({ page: nextPage })}
+                disabled={isFetching}
+              />
+            )}
+          </>
         )}
       </Card>
 
       <UserFormDialog
-        open={isAddUserOpen}
-        onClose={() => setIsAddUserOpen(false)}
+        open={isAddStaffOpen}
+        onClose={() => setIsAddStaffOpen(false)}
       />
 
       <UserFormDialog
@@ -501,6 +806,62 @@ export function StaffView() {
         staff={editingStaff}
         onClose={() => setEditingStaff(null)}
       />
+
+      <Modal
+        open={Boolean(permissionAction)}
+        onClose={() => setPermissionAction(null)}
+        title={
+          permissionAction?.type === "defaults"
+            ? "Apply role defaults"
+            : "Clear all permissions"
+        }
+        description={
+          permissionAction
+            ? permissionAction.type === "defaults"
+              ? `Replace the current grants for ${permissionAction.staff.fullName} with the defaults for the ${STAFF_ROLE_LABELS[permissionAction.staff.role]} role.`
+              : `Remove every granted permission from ${permissionAction.staff.fullName}. They will keep their staff account but lose dashboard access until permissions are granted again.`
+            : undefined
+        }
+        footer={
+          <>
+            <Button
+              type="button"
+              variant="secondary"
+              disabled={permissionActionPending}
+              onClick={() => setPermissionAction(null)}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              loading={permissionActionPending}
+              disabled={permissionActionPending}
+              onClick={confirmPermissionAction}
+              className={
+                permissionAction?.type === "clear"
+                  ? "bg-red-600 hover:bg-red-700"
+                  : undefined
+              }
+            >
+              {permissionAction?.type === "defaults"
+                ? "Apply defaults"
+                : "Clear permissions"}
+            </Button>
+          </>
+        }
+      >
+        {permissionAction && (
+          <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm">
+            <p className="font-medium text-slate-900">
+              {permissionAction.staff.fullName}
+            </p>
+            <p className="text-xs text-slate-500">
+              {STAFF_ROLE_LABELS[permissionAction.staff.role]} ·{" "}
+              {permissionAction.staff.email ?? "No email"}
+            </p>
+          </div>
+        )}
+      </Modal>
 
       <Modal
         open={Boolean(deletingStaff)}
@@ -512,15 +873,15 @@ export function StaffView() {
             <Button
               type="button"
               variant="secondary"
-              disabled={deleteUser.isPending}
+              disabled={deleteStaff.isPending}
               onClick={() => setDeletingStaff(null)}
             >
               Cancel
             </Button>
             <Button
               type="button"
-              loading={deleteUser.isPending}
-              disabled={deleteUser.isPending}
+              loading={deleteStaff.isPending}
+              disabled={deleteStaff.isPending}
               onClick={confirmDeleteStaff}
               className="bg-red-600 hover:bg-red-700"
             >
@@ -531,7 +892,9 @@ export function StaffView() {
       >
         {deletingStaff && (
           <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm">
-            <p className="font-medium text-slate-900">{deletingStaff.name}</p>
+            <p className="font-medium text-slate-900">
+              {deletingStaff.fullName}
+            </p>
             <p className="text-xs text-slate-500">{deletingStaff.email}</p>
           </div>
         )}

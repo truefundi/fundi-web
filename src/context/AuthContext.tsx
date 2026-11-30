@@ -5,14 +5,18 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useMemo,
   useState,
   type ReactNode,
 } from 'react';
 import { useRouter } from 'next/navigation';
+import { useQueryClient } from '@tanstack/react-query';
 import { authService } from '@/lib/auth-service';
 import { setUnauthorizedHandler } from '@/lib/api-client';
+import { staffKeys, useMyStaffAccess } from '@/hooks/useStaff';
 import type { AdminUser } from '@/types/auth';
 import type { UserRole } from '@/types/user';
+import type { PermissionKey } from '@/types/staff';
 
 interface ActionResult {
   ok: boolean;
@@ -50,6 +54,12 @@ function enrichAdminUser(rawUser: AdminUser | null): AdminUser | null {
 interface AuthContextValue {
   user: AdminUser | null;
   isLoading: boolean;
+  /** Effective backend grants for the signed-in staff member. */
+  permissions: PermissionKey[];
+  isSuperAdmin: boolean;
+  isPermissionsLoading: boolean;
+  hasPermission: (permission: PermissionKey) => boolean;
+  refreshPermissions: () => Promise<void>;
   authenticatorSetup: AuthenticatorSetup | null;
   isTwoFactorPending: boolean;
   devOtpEmail: string | null;
@@ -69,6 +79,7 @@ const isDevOtpEnabled = process.env.NODE_ENV === 'development';
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const router = useRouter();
+  const queryClient = useQueryClient();
 
   const [user, setUserState] = useState<AdminUser | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -83,17 +94,43 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUserState(enrichAdminUser(nextUser));
   }, []);
 
+  const clearPermissionCache = useCallback(() => {
+    queryClient.removeQueries({ queryKey: staffKeys.me });
+  }, [queryClient]);
+
+  // Grants are loaded separately from the login/session payload because the API
+  // resolves them live from the database on every request.
+  const accessQuery = useMyStaffAccess(Boolean(user));
+  const permissions = useMemo<PermissionKey[]>(
+    () => (user ? accessQuery.data?.effectivePermissions ?? [] : []),
+    [user, accessQuery.data],
+  );
+  const isSuperAdmin = Boolean(
+    user &&
+      (accessQuery.data?.superAdmin ?? user.role === 'SUPER_ADMIN'),
+  );
+  const isPermissionsLoading = Boolean(user) && accessQuery.isPending;
+  const hasPermission = useCallback(
+    (permission: PermissionKey) =>
+      isSuperAdmin || permissions.includes(permission),
+    [isSuperAdmin, permissions],
+  );
+  const refreshPermissions = useCallback(async () => {
+    await queryClient.invalidateQueries({ queryKey: staffKeys.me });
+  }, [queryClient]);
+
   const logout = useCallback(() => {
     void authService.logout();
 
     setUser(null);
+    clearPermissionCache();
     setAuthenticatorSetup(null);
     setIsTwoFactorPending(false);
     setDevOtpEmail(null);
     setDevOtp(null);
 
     router.replace('/login');
-  }, [router, setUser]);
+  }, [clearPermissionCache, router, setUser]);
 
   useEffect(() => {
     let active = true;
@@ -120,6 +157,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     const handleUnauthorized = () => {
       setUser(null);
+      clearPermissionCache();
       setAuthenticatorSetup(null);
       setIsTwoFactorPending(false);
       setDevOtpEmail(null);
@@ -135,7 +173,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUnauthorizedHandler(handleUnauthorized);
 
     return () => setUnauthorizedHandler(null);
-  }, [router, setUser]);
+  }, [clearPermissionCache, router, setUser]);
 
   const login = async (
     email: string,
@@ -221,6 +259,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       };
     }
 
+    clearPermissionCache();
     setUser(data.user);
     setAuthenticatorSetup(null);
     setIsTwoFactorPending(false);
@@ -240,6 +279,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       };
     }
 
+    clearPermissionCache();
     setUser(data.user);
     setAuthenticatorSetup(null);
     setIsTwoFactorPending(false);
@@ -252,6 +292,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       value={{
         user,
         isLoading,
+        permissions,
+        isSuperAdmin,
+        isPermissionsLoading,
+        hasPermission,
+        refreshPermissions,
         authenticatorSetup,
         isTwoFactorPending,
         devOtpEmail,

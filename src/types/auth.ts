@@ -1,9 +1,12 @@
+import type { UserRole } from "./user";
 
 export interface AdminUser {
   id: string;
   fullName: string;
   email: string;
-  role: 'ADMIN';
+  role: UserRole;
+  /** Present when the account is a staff member. */
+  staffRole?: UserRole;
 }
 
 export interface LoginResponse {

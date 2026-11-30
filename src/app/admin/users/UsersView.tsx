@@ -35,7 +35,12 @@ import {
 } from "@/types/customer";
 
 const FILTER_KEYS = ["search", "role", "status"] as const;
-const STAFF_ROLES: UserRole[] = ["SUPER_ADMIN", "ADMIN", "ACCOUNTANT"];
+const STAFF_ROLES: UserRole[] = [
+  "SUPER_ADMIN",
+  "ADMIN",
+  "ACCOUNTANT",
+  "SUPPORT",
+];
 
 export function UsersView() {
   const { values, page, setParams } = useUrlFilters(FILTER_KEYS);
