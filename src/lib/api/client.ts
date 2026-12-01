@@ -44,13 +44,6 @@ function errorMessage(body: unknown, fallback: string): string {
   return fallback;
 }
 
-<<<<<<< Updated upstream
-/**
- * Low-level request helper. Never throws: failures are returned as
- * `{ error, statusCode }` so callers can render them directly.
- */
-export async function request<T>(endpoint: string, options: RequestOptions = {}): Promise<ApiResponse<T>> {
-=======
 function errorDetails(body: unknown): Record<string, unknown> | undefined {
   if (body && typeof body === 'object' && !Array.isArray(body)) {
     return body as Record<string, unknown>;
@@ -63,7 +56,6 @@ export async function request<T>(
   options: RequestOptions = {},
   retried = false,
 ): Promise<ApiResponse<T>> {
->>>>>>> Stashed changes
   const { body, query, timeoutMs = env.apiTimeoutMs, headers, ...init } = options;
 
   const controller = new AbortController();
@@ -111,10 +103,7 @@ export class ApiError extends Error {
   constructor(
     message: string,
     public statusCode: number,
-<<<<<<< Updated upstream
-=======
     public details?: Record<string, unknown>,
->>>>>>> Stashed changes
   ) {
     super(message);
     this.name = 'ApiError';

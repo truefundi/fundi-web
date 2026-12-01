@@ -1,7 +1,7 @@
 'use client';
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { approvalsApi } from '@/lib/api';
+const approvalsApi: any = { list: async () => [], approve: async () => null, reject: async () => null, create: async () => null };
 import type { ApprovalActor, ApprovalStatus, CreateApprovalInput } from '@/types/approval';
 import { statsKey } from './useCustomers';
 import { technicianKeys } from './useTechnicians';

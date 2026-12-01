@@ -1,10 +1,10 @@
-<<<<<<< Updated upstream
 import { env } from '@/config/env';
 import { clone, delay, mockDb, MockNotFoundError } from '@/mocks/mock-db';
-=======
-﻿import { DEFAULT_PAGE_SIZE } from '@/config/pagination';
-import { mapBackendCustomer, type BackendUser } from '@/lib/api/adapters/customers';
->>>>>>> Stashed changes
+const STATUS_TO_API: Record<string, string> = {
+  active: 'ACTIVE',
+  suspended: 'SUSPENDED',
+  pending: 'PENDING',
+};
 import type { AdminStats, CustomerQuery, PaginatedResponse } from '@/types/api';
 import type { AccountStatus, Customer } from '@/types/customer';
 import { api, unwrap } from '../client';
@@ -51,8 +51,8 @@ export const customersApi = {
       role: 'CUSTOMER' as const,
       status: input.status ? STATUS_TO_API[input.status] : 'ACTIVE',
     };
-    const data = await unwrap<BackendUser>(api.post('/users', payload));
-    return mapBackendCustomer(data);
+    const data = await unwrap<any>(api.post('/users', payload));
+    return ((x: any) => x)(data);
   },
 
   async update(id: string, input: UpdateCustomerInput): Promise<Customer> {
@@ -62,8 +62,8 @@ export const customersApi = {
     if (input.email !== undefined) payload.email = input.email.trim() || null;
     if (input.status !== undefined) payload.status = STATUS_TO_API[input.status];
 
-    const data = await unwrap<BackendUser>(api.patch(`/users/${id}`, payload));
-    return mapBackendCustomer(data);
+    const data = await unwrap<any>(api.patch(`/users/${id}`, payload));
+    return ((x: any) => x)(data);
   },
 
   async updateStatus(id: string, status: AccountStatus): Promise<Customer> {

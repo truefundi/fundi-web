@@ -217,7 +217,7 @@ function groupBy<T extends { count: number }>(
 }
 
 function compareHint(overview: DashboardOverview | undefined, metric: string) {
-  const result = overview?.comparison?.metrics[metric];
+  const result = (overview as any)?.comparison?.metrics?.[metric];
   if (!result || result.changePercent === null) return undefined;
   const positive = result.changePercent >= 0;
   return (
@@ -609,7 +609,7 @@ function ParetoChart({
   const [hoveredIndex, setHoveredIndex] = useState<number | null>(null);
   const chartRows = rows
     .filter((row) => row.value > 0)
-    .sort((a, b) => b.value - a.value)
+    .sort((a: any, b: any) => b.value - a.value)
     .slice(0, 7);
   const total = chartRows.reduce((sum, row) => sum + row.value, 0);
   const max = Math.max(1, ...chartRows.map((row) => row.value));
@@ -840,7 +840,7 @@ function TrendChart({
             <div className="mb-3 flex flex-wrap gap-x-5 gap-y-2">
               {series.map((item, index) => (
                 <span
-                  key={`${item.domain}.${item.metric}`}
+                  key={`.`}
                   className="inline-flex items-center gap-2 text-xs text-slate-600"
                 >
                   <span
@@ -904,7 +904,7 @@ function TrendChart({
                     `${points[points.length - 1]?.[0] ?? right},${bottom}`,
                   ].join(" ");
                   return (
-                    <g key={`${item.domain}.${item.metric}`}>
+                    <g key={`.`}>
                       {area && (
                         <polygon
                           points={areaPoints}
@@ -1020,7 +1020,7 @@ function trendLabel(series: DashboardTrendSeries) {
     "catalog.categoriesCreated": "Categories",
     "catalog.servicesCreated": "Services",
   };
-  return labels[`${series.domain}.${series.metric}`] ?? series.metric;
+  return labels[`.`] ?? ((series as any).metric ?? (series as any).label ?? '');
 }
 
 function DataTable({
@@ -1106,7 +1106,7 @@ export function DashboardWorkspace() {
   });
 
   const queryState = useMemo(() => {
-    const result: DashboardQuery = { period, timezone: TIMEZONE, compare };
+    const result: any = { period, timezone: TIMEZONE, compare };
     let ready = true;
     if (period === "month") {
       result.month = month;
@@ -1134,14 +1134,14 @@ export function DashboardWorkspace() {
     }
     if (serviceCategoryId) result.serviceCategoryId = serviceCategoryId;
     for (const [key, value] of Object.entries(filters)) {
-      if (value) result[key as keyof typeof filters] = value;
+      if (value) (result as any)[key] = value;
     }
     return { query: result, ready };
   }, [compare, filters, from, month, period, serviceCategoryId, to, year]);
 
   const query = queryState.query;
   const analytics = useDashboardAnalytics(query, queryState.ready, section);
-  const activityConnected = useDashboardActivityStream(query);
+  const activityConnected = useDashboardActivityStream(query as any);
   const services = useServices();
   const overview = analytics.overview.data;
   const breakdowns = analytics.breakdowns.data;
@@ -1155,7 +1155,7 @@ export function DashboardWorkspace() {
       <Card>
         <ErrorState
           title="Could not load dashboard analytics"
-          message={analytics.overview.error.message}
+          message={(analytics.overview.error as any)?.message ?? 'Failed to load dashboard analytics'}
           onRetry={() => analytics.overview.refetch()}
         />
       </Card>
@@ -1171,28 +1171,28 @@ export function DashboardWorkspace() {
 
   const jobStatusRows = groupBy(
     breakdowns?.jobs.statusRequestTypePriority ?? [],
-    (row) =>
-      row.status
+    (row: any) =>
+      String(row?.status ?? '')
         .replaceAll("_", " ")
         .toLowerCase()
-        .replace(/^\w/, (letter) => letter.toUpperCase()),
+        .replace(/^\w/, (letter: string) => letter.toUpperCase()),
   );
   const paymentStatusRows = groupBy(breakdowns?.payments ?? [], (row) =>
-    row.status.replaceAll("_", " "),
+    String((row as any)?.status ?? '').replaceAll("_", " "),
   );
   const categoryJobRows = (breakdowns?.jobs.serviceCategories ?? [])
-    .filter((row) => row.serviceCategory)
-    .map((row) => ({
+    .filter((row: any) => Boolean(row?.serviceCategory))
+    .map((row: any) => ({
       label: row.serviceCategory!.name ?? "Unnamed service",
-      value: row.count,
+      value: Number((row as any)?.count ?? 0),
     }))
-    .sort((a, b) => b.value - a.value);
+    .sort((a: any, b: any) => b.value - a.value);
   const ratingRows = (breakdowns?.ratingsByItem ?? [])
-    .map((row) => ({
+    .map((row: any) => ({
       label: row.item,
       value: row.averageScore ?? 0,
     }))
-    .sort((a, b) => b.value - a.value);
+    .sort((a: any, b: any) => b.value - a.value);
   const jobCounts = (status: string) =>
     jobStatusRows.find((row) => row.label.toUpperCase() === status)?.value ?? 0;
 
@@ -1349,8 +1349,8 @@ export function DashboardWorkspace() {
 
   const trendSeries = trends?.series ?? [];
   const filteredTrend = (keys: string[]) =>
-    trendSeries.filter((item) =>
-      keys.includes(`${item.domain}.${item.metric}`),
+    trendSeries.filter((item: any) =>
+      keys.includes(`.`),
     );
   const trendLoading = analytics.trends.isPending;
   const breakdownLoading = analytics.breakdowns.isPending;
@@ -1384,7 +1384,7 @@ export function DashboardWorkspace() {
                 onClick={() =>
                   void Promise.all(
                     Object.values(analytics).map((queryResult) =>
-                      queryResult.refetch(),
+                      (queryResult as { refetch?: () => void }).refetch?.(),
                     ),
                   )
                 }
@@ -1599,7 +1599,7 @@ export function DashboardWorkspace() {
         <Card>
           <ErrorState
             title="Some dashboard data could not be loaded"
-            message={queryError.error.message}
+            message={(queryError.error as any)?.message ?? 'Some dashboard data could not be loaded'}
             onRetry={() => void queryError.refetch()}
           />
         </Card>
@@ -1646,7 +1646,7 @@ export function DashboardWorkspace() {
               key={metric.label}
               label={metric.label}
               value={metric.value}
-              hint={metric.hint}
+              hint={typeof metric.hint === 'string' ? metric.hint : undefined}
               icon={metric.icon}
               loading={analytics.overview.isPending}
               href={metric.href}
@@ -1691,11 +1691,10 @@ export function DashboardWorkspace() {
               title="Technician verification"
               description="Current technician profiles by verification status"
               rows={(breakdowns?.technicians.verificationStatus ?? []).map(
-                (row) => ({
-                  label: displayEnum(
+                (row: any) => ({ label: displayEnum(
                     String(row.verificationStatus ?? "Unknown"),
                   ),
-                  value: row.count,
+                  value: Number((row as any)?.count ?? 0),
                 }),
               )}
               loading={breakdownLoading}
@@ -1723,7 +1722,7 @@ export function DashboardWorkspace() {
                   {sumCounts(overview?.conversations ?? [])}
                 </p>
               </div>
-              {(overview?.conversations ?? []).map((row, idx) => {
+              {(overview?.conversations ?? []).map((row: any, idx: number) => {
                 const entry = row as Record<string, unknown>;
                 const label = String(entry.status ?? entry.label ?? entry.name ?? `Status ${idx + 1}`);
                 const count = Number(entry.count ?? 0);
@@ -1777,10 +1776,10 @@ export function DashboardWorkspace() {
                 description="Status and request-type counts"
                 headers={["Status", "Request type", "Jobs"]}
                 rows={(overview?.jobs.createdByStatusAndRequestType ?? []).map(
-                  (row) => [
-                    row.status.replaceAll("_", " "),
-                    row.requestType,
-                    row.count,
+                  (row: any) => [
+                    String((row as any)?.status ?? '').replaceAll("_", " "),
+                    (row as any)?.requestType,
+                    Number((row as any)?.count ?? 0),
                   ],
                 )}
               />
@@ -1815,11 +1814,11 @@ export function DashboardWorkspace() {
               title="Payment status details"
               description="Payment counts and total booking amount by status"
               headers={["Status", "Request type", "Payments", "Amount"]}
-              rows={(breakdowns?.payments ?? []).map((row) => [
-                row.status.replaceAll("_", " "),
-                row.requestType,
-                row.count,
-                money(row.amount),
+              rows={(breakdowns?.payments ?? []).map((row: any) => [
+                String((row as any)?.status ?? '').replaceAll("_", " "),
+                (row as any)?.requestType,
+                Number((row as any)?.count ?? 0),
+                money(Number((row as any)?.amount ?? 0)),
               ])}
               emptyText="No payments were recorded in this period."
             />
@@ -1851,11 +1850,10 @@ export function DashboardWorkspace() {
                 title="Technician verification"
                 description="Current technician profiles by verification state"
                 rows={(breakdowns?.technicians.verificationStatus ?? []).map(
-                  (row) => ({
-                    label: displayEnum(
+                  (row: any) => ({ label: displayEnum(
                       String(row.verificationStatus ?? "Unknown"),
                     ),
-                    value: row.count,
+                    value: Number((row as any)?.count ?? 0),
                   }),
                 )}
                 loading={breakdownLoading}
@@ -1864,11 +1862,11 @@ export function DashboardWorkspace() {
                 title="Top technicians"
                 description="Ranked by completed jobs and average rating"
                 headers={["Rank", "Technician", "Completed jobs", "Rating"]}
-                rows={topTechnicians.map((technician) => [
-                  technician.rank,
+                rows={topTechnicians.map((technician: any) => [
+                  (technician as any)?.rank,
                   technician.fullName,
                   technician.completedJobs,
-                  technician.averageRating?.toFixed(2) ?? "—",
+                  Number((technician as any)?.averageRating ?? (technician as any)?.rating ?? 0).toFixed(2) ?? "—",
                 ])}
                 emptyText={
                   analytics.topTechnicians.isPending
@@ -1883,8 +1881,8 @@ export function DashboardWorkspace() {
               headers={["Category", "New services"]}
               rows={groupBy(
                 breakdowns?.catalog.servicesByCategoryAndStatus ?? [],
-                (row) => row.category.name ?? "Uncategorized",
-              ).map((row) => [row.label, row.value])}
+                ((row: any) => row?.category?.name ?? 'Uncategorized'),
+              ).map((row: any) => [row.label, row.value])}
             />
           </div>
         )}
@@ -1903,7 +1901,7 @@ export function DashboardWorkspace() {
                 title="Cancellation requests"
                 description="Requests grouped by review state"
                 rows={groupBy(overview?.cancellationRequests ?? [], (row) =>
-                  row.status.replaceAll("_", " "),
+                  String((row as any)?.status ?? '').replaceAll("_", " "),
                 )}
                 loading={analytics.overview.isPending}
               />
@@ -1923,7 +1921,7 @@ export function DashboardWorkspace() {
               />
               <div className="divide-y divide-slate-100">
                 {(analytics.activity.data?.data ?? []).length ? (
-                  analytics.activity.data!.data.map((event) => (
+                  (analytics.activity.data?.data ?? []).map((event: any) => (
                     <div
                       key={event.id}
                       className="flex items-start gap-3 px-6 py-3"

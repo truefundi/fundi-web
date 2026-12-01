@@ -1,4 +1,4 @@
-﻿'use client';
+'use client';
 
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Ban, Eye, Pencil, Plus, RotateCcw, Trash2, UserCheck, UserMinus, Users, UserX } from 'lucide-react';
@@ -27,10 +27,6 @@ import {
   Tr,
   useToast,
 } from '@/components/ui';
-<<<<<<< Updated upstream
-import { useCustomers, useUpdateCustomerStatus } from '@/hooks/useCustomers';
-=======
-import { DEFAULT_PAGE_SIZE } from '@/config/pagination';
 import {
   useAdminStats,
   useCreateCustomer,
@@ -39,7 +35,6 @@ import {
   useUpdateCustomer,
   useUpdateCustomerStatus,
 } from '@/hooks/useCustomers';
->>>>>>> Stashed changes
 import { useDebouncedValue, useUrlFilters } from '@/hooks/useUrlFilters';
 import { DEFAULT_PAGE_SIZE } from '@/lib/api/mock-utils';
 import { cn, formatDate, formatPhone } from '@/lib/utils';
@@ -102,8 +97,6 @@ export function CustomersView() {
   const updateStatus = useUpdateCustomerStatus();
   const deleteCustomer = useDeleteCustomer();
 
-<<<<<<< Updated upstream
-=======
   const activePage = data?.page ?? page;
   const activePageSize = data?.pageSize ?? DEFAULT_PAGE_SIZE;
 
@@ -254,7 +247,6 @@ export function CustomersView() {
     ];
   };
 
->>>>>>> Stashed changes
   return (
     <>
       <PageHeader
@@ -376,7 +368,7 @@ export function CustomersView() {
                 {isLoading || !data ? (
                   <TableSkeleton columns={6} />
                 ) : (
-                  data.items.map((customer) => (
+data.items.map((customer) => (
                     <Tr key={customer.id}>
                       <Td>
                         <div className="flex items-center gap-3">
@@ -385,7 +377,6 @@ export function CustomersView() {
                             <p className="truncate font-medium text-slate-900">{customer.name}</p>
                             <p className="truncate text-xs text-slate-500">{customer.email ?? 'No email'}</p>
                           </div>
-<<<<<<< Updated upstream
                         </div>
                       </Td>
                       <Td>
@@ -398,37 +389,14 @@ export function CustomersView() {
                       </Td>
                       <Td className="whitespace-nowrap text-slate-600">{formatDate(customer.createdAt)}</Td>
                       <Td className="text-right">
-                        <AccountStatusAction
-                          name={customer.name}
-                          status={customer.status}
-                          loading={updateStatus.isPending}
-                          onChange={(next) => updateStatus.mutateAsync({ id: customer.id, status: next })}
+                        <ActionMenu
+                          label="Manage"
+                          ariaLabel={`Manage ${customer.name}`}
+                          items={getRowActions(customer)}
                         />
                       </Td>
                     </Tr>
                   ))
-=======
-                        </Td>
-                        <Td>
-                          <p className="whitespace-nowrap text-slate-900">{formatPhone(customer.phone)}</p>
-                          <p className="whitespace-nowrap text-xs text-slate-500">{customer.location}</p>
-                        </Td>
-                        <Td className="text-slate-600">{customer.jobsRequested}</Td>
-                        <Td>
-                          <AccountStatusBadge status={customer.status} />
-                        </Td>
-                        <Td className="whitespace-nowrap text-slate-600">{formatDate(customer.createdAt)}</Td>
-                        <Td className="text-right">
-                          <ActionMenu
-                            label="Manage"
-                            ariaLabel={`Manage ${customer.name}`}
-                            items={getRowActions(customer)}
-                          />
-                        </Td>
-                      </Tr>
-                    );
-                  })
->>>>>>> Stashed changes
                 )}
               </tbody>
             </Table>

@@ -3,8 +3,6 @@
  * Job lifecycle, kept in sync with the mobile app
  * (fundi-mobile-/artifacts/site-visit-logger/constants/jobs.ts).
  */
-<<<<<<< Updated upstream
-=======
 export type JobPriority = 'LOW' | 'NORMAL' | 'HIGH' | 'URGENT';
 
 export type JobRequestType = 'NORMAL' | 'SOS';
@@ -31,7 +29,6 @@ export const JOB_PRIORITY_LABEL: Record<JobPriority, string> = {
 /**
  * Job lifecycle, kept in sync with the backend
  */
->>>>>>> Stashed changes
 export type JobStatus =
   | 'REQUESTED'
   | 'MATCHING'
@@ -256,8 +253,6 @@ export interface Job {
   technician?: JobParty;
   activeOffer?: ActiveJobOffer | null;
   status: JobStatus;
-<<<<<<< Updated upstream
-=======
   cooperationStatus?: JobCooperationStatus;
   workStatus?: JobWorkStatus;
   workStatusBeforeHold?: JobWorkStatus | null;
@@ -269,7 +264,6 @@ export interface Job {
   bookingFee: number;
   currency?: string;
 
->>>>>>> Stashed changes
   createdAt: string;
   /** When the job last changed status. */
   updatedAt: string;

@@ -66,7 +66,7 @@ export type BackendJob = {
 };
 
 function mapUrgency(priority?: BackendJob['priority']): Urgency {
-  return priority ?? 'NORMAL';
+  if (priority === 'URGENT') return 'Emergency'; if (priority === 'HIGH') return 'Today'; return 'Schedule';
 }
 
 function mapDisputeOutcome(outcome?: string): DisputeOutcome {
@@ -79,7 +79,7 @@ function buildLifecycleEvents(job: BackendJob): JobEvent[] {
   const events: JobEvent[] = [
     {
       id: `${job.id}-created`,
-      status: 'OPEN',
+      status: 'REQUESTED',
       title: 'Job created',
       text: `${job.service ?? 'Job'} request created for ${job.customer?.fullName ?? 'the customer'}.`,
       at: job.createdAt,
@@ -94,7 +94,7 @@ function buildLifecycleEvents(job: BackendJob): JobEvent[] {
       text: 'This job was marked completed.',
       at: job.completedAt ?? job.updatedAt,
     });
-  } else if (job.status === 'CANCELLED' || job.status === 'FAILED') {
+  } else if (job.status === 'CANCELLED') {
     events.push({
       id: `${job.id}-${job.status.toLowerCase()}`,
       status: job.status,
@@ -126,9 +126,6 @@ export function mapBackendJob(job: BackendJob): Job {
     urgency: mapUrgency(job.priority),
     location: job.location?.address ?? '',
     customer,
-    latitude: job.location?.latitude ?? undefined,
-    longitude: job.location?.longitude ?? undefined,
-    offeredAmount: job.offeredAmount ?? undefined,
     technician: job.currentTechnician
       ? {
           id: job.currentTechnician.id,

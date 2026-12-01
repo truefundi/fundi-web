@@ -31,7 +31,7 @@ export function ReassignDialog({ job, open, onClose }: { job: Job; open: boolean
     .filter((t) => t.id !== job.technician?.id)
     .sort((a, b) => Number(b.isAvailable) - Number(a.isAvailable) || b.rating - a.rating);
   const chosen = candidates.find((t) => t.id === selected);
-  const isNewRequest = job.status === 'OPEN' && !job.technician;
+  const isNewRequest = (job.status === 'REQUESTED' || job.status === 'MATCHING') && !job.technician;
   const isPending = reassign.isPending || propose.isPending;
 
   const confirm = () => {

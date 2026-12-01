@@ -1,3 +1,6 @@
+import type { Conversation } from '@/types/chat';
+import { useMemo } from 'react';
+import { Handshake, MessageCircle, XCircle } from 'lucide-react';
 'use client';
 
 import { useEffect, useState } from 'react';
@@ -10,7 +13,13 @@ import { useDebouncedValue, useUrlFilters } from '@/hooks/useUrlFilters';
 import { cn, formatRelative } from '@/lib/utils';
 import { CONVERSATION_STATUSES, CONVERSATION_STATUS_LABEL, type ConversationStatus } from '@/types/chat';
 
-const EMPTY_CHATS: Conversation[] = [];
+const EMPTY_CHATS: any[] = [];
+const tabs: Array<{ value: ConversationStatus | 'all'; label: string }> = [
+  { value: 'all', label: 'All' },
+  { value: 'negotiating', label: 'Negotiating' },
+  { value: 'agreed', label: 'Agreed' },
+  { value: 'declined', label: 'Declined' },
+];
 
 const FILTER_KEYS = ['search', 'status'] as const;
 type Tab = 'all' | ConversationStatus;
@@ -25,19 +34,10 @@ export function ChatsView() {
   }, [debouncedSearch, values.search, setParams]);
 
   const status = values.status as ConversationStatus | undefined;
-  const { data, isLoading, isError, error, refetch, isFetching } = useChats({ search: values.search, status });
+  const { data: rawChats, isLoading: rawLoading, isError: rawIsError, error: rawError, refetch: rawRefetch, isFetching: rawIsFetching } = useChats({ search: values.search, status });
   // Unfiltered list, only for the tab counts.
   const { data: all } = useChats({});
 
-<<<<<<< Updated upstream
-  const tabs: { value: Tab; label: string; count?: number }[] = [
-    { value: 'all', label: 'All', count: all?.length },
-    ...CONVERSATION_STATUSES.map((s) => ({
-      value: s,
-      label: CONVERSATION_STATUS_LABEL[s],
-      count: all?.filter((c) => c.status === s).length,
-    })),
-=======
   const {
     data: allChats,
     isLoading,
@@ -119,7 +119,6 @@ export function ChatsView() {
       color: 'text-rose-600',
       barColor: 'bg-rose-500',
     },
->>>>>>> Stashed changes
   ];
 
   return (
@@ -159,19 +158,15 @@ export function ChatsView() {
           <EmptyState
             icon={MessagesSquare}
             title="No conversations found"
-<<<<<<< Updated upstream
-            description={values.search || status ? 'Try a different search or tab.' : 'Customers have not started any chats yet.'}
-=======
             description={
               values.search || status
                 ? 'Try a different search or filter.'
                 : 'There are no technician negotiations to review yet.'
             }
->>>>>>> Stashed changes
           />
         ) : (
           <ul className="divide-y divide-slate-100">
-            {data.map((chat) => {
+            {data.map((chat: any) => {
               const last = chat.messages[chat.messages.length - 1];
               return (
                 <li key={chat.id}>

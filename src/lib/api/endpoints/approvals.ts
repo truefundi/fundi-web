@@ -18,7 +18,7 @@ const COMMISSION_STORAGE_KEY = 'fundi.commission-rate-percent';
 const COMMISSION_EVENT = 'fundi-commission-rate';
 
 function findMock(id: string): ApprovalRequest {
-  const request = mockDb.approvalRequests.find((item) => item.id === id);
+  const request = ((mockDb as unknown as { approvalRequests?: any[] }).approvalRequests ?? []).find((item: any) => item.id === id);
   if (!request) throw new MockNotFoundError('Approval request', id);
   return request;
 }
@@ -32,7 +32,7 @@ function applyCommissionRate(rate: number) {
 async function applyApprovedAction(request: ApprovalRequest): Promise<void> {
   switch (request.actionType) {
     case 'VERIFY_USER':
-      await techniciansApi.approve(request.resourceId, request.verificationChecklist);
+      await techniciansApi.approve(request.resourceId);
       return;
     case 'SUSPEND_ACCOUNT':
       if (request.resourceType === 'customer') {
@@ -72,7 +72,7 @@ export const approvalsApi = {
   async list(status?: ApprovalStatus): Promise<ApprovalRequest[]> {
     if (!env.useMocks) return unwrap(api.get('/admin/approvals', { query: { status } }));
     await delay();
-    const items = status ? mockDb.approvalRequests.filter((item) => item.status === status) : mockDb.approvalRequests;
+    const items = status ? ((mockDb as unknown as { approvalRequests?: any[] }).approvalRequests ?? []).filter((item: any) => item.status === status) : ((mockDb as unknown as { approvalRequests?: any[] }).approvalRequests ?? []);
     return clone([...items].sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt)));
   },
 
@@ -85,8 +85,8 @@ export const approvalsApi = {
   async create(input: CreateApprovalInput, requester: ApprovalActor): Promise<ApprovalRequest> {
     if (!env.useMocks) return unwrap(api.post('/admin/approvals', { ...input, requester }));
     await delay();
-    const duplicate = mockDb.approvalRequests.find(
-      (item) =>
+    const duplicate = ((mockDb as unknown as { approvalRequests?: any[] }).approvalRequests ?? []).find(
+      (item: any) =>
         item.status === 'PENDING' &&
         item.actionType === input.actionType &&
         item.resourceId === input.resourceId,
@@ -110,7 +110,7 @@ export const approvalsApi = {
       verificationChecklist: input.verificationChecklist,
       metadata: input.metadata,
     };
-    mockDb.approvalRequests.unshift(request);
+    ((mockDb as unknown as { approvalRequests?: any[] }).approvalRequests ?? []).unshift(request);
     return clone(request);
   },
 

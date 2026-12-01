@@ -71,8 +71,6 @@ export const servicesApi = {
     mockDb.services = mockDb.services.filter((s) => s.id !== id);
   },
 };
-<<<<<<< Updated upstream
-=======
 export interface PublicCatalogService {
   id: string;
   name: string;
@@ -91,4 +89,3 @@ export const publicCatalogApi = {
     return Array.isArray(response) ? response : [];
   },
 };
->>>>>>> Stashed changes

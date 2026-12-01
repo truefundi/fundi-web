@@ -5,12 +5,8 @@ import type { JobParty, JobWorkStatus } from './job';
  * Admins can join a conversation to message both parties, then leave without
  * affecting the customer-technician conversation.
  */
-<<<<<<< Updated upstream
-export type ConversationStatus = 'negotiating' | 'agreed' | 'declined';
-=======
 export type ConversationStatus =
   'pending' | 'negotiating' | 'agreed' | 'declined' | 'expired' | 'closed';
->>>>>>> Stashed changes
 
 export const CONVERSATION_STATUSES: ConversationStatus[] = ['negotiating', 'agreed', 'declined'];
 
@@ -18,6 +14,9 @@ export const CONVERSATION_STATUS_LABEL: Record<ConversationStatus, string> = {
   negotiating: 'Negotiating',
   agreed: 'Agreed',
   declined: 'Declined',
+  pending: 'Pending',
+  expired: 'Expired',
+  closed: 'Closed',
 };
 
 export interface ChatMessage {
@@ -60,8 +59,6 @@ export interface ConversationQuery {
   search?: string;
   status?: ConversationStatus;
 }
-<<<<<<< Updated upstream
-=======
 
 export interface ChatOffer {
   id: string;
@@ -72,4 +69,3 @@ export interface ChatOffer {
   notes?: string | null;
   expiresAt?: string | null;
 }
->>>>>>> Stashed changes

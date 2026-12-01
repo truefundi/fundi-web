@@ -1,11 +1,7 @@
-<<<<<<< Updated upstream
 import { env } from '@/config/env';
 import { clone, delay, mockDb, MockNotFoundError } from '@/mocks/mock-db';
-=======
-﻿import { DEFAULT_PAGE_SIZE } from '@/config/pagination';
->>>>>>> Stashed changes
 import type { JobQuery, JobStats, PaginatedResponse } from '@/types/api';
-import { canDelete, canEdit } from '@/lib/jobs';
+import { canDelete } from '@/lib/jobs';
 import {
   JOB_GROUPS,
   JOB_STATUS_LABEL,
@@ -19,15 +15,10 @@ import {
   type Urgency,
 } from '@/types/job';
 import type { Service } from '@/types/service';
+import { mapBackendJob } from '../adapters/jobs';
 import { api, ApiError, unwrap } from '../client';
 import { DEFAULT_PAGE_SIZE } from '../mock-utils';
 
-<<<<<<< Updated upstream
-function findMock(id: string): Job {
-  const job = mockDb.jobs.find((j) => j.id === id);
-  if (!job) throw new MockNotFoundError('Job', id);
-  return job;
-=======
 type JobCoordinates = {
   latitude: number;
   longitude: number;
@@ -37,7 +28,7 @@ type JobCreateExtras = JobCoordinates & {
   offeredAmount?: number;
 };
 
-type BackendJobInput = JobInput & JobCreateExtras;
+type BackendJobInput = JobInput & JobCreateExtras & { paymentId?: string; otherServiceName?: string; phoneVerificationId?: string; requestType?: string };
 
 export interface MatchingTechnicianPreview {
   technicianId: string;
@@ -86,7 +77,6 @@ function validateOptionalAmount(offeredAmount?: number): void {
   ) {
     throw new ApiError('Please enter a valid technician payment amount.', 400);
   }
->>>>>>> Stashed changes
 }
 
 function matchesSearch(job: Job, search?: string): boolean {
@@ -104,6 +94,30 @@ function transition(job: Job, status: JobStatus, text: string): Job {
   job.updatedAt = at;
   job.events.push({ id: `evt_${job.id}_${job.events.length + 1}`, status, title: JOB_STATUS_LABEL[status], text, at });
   return clone(job);
+}
+
+function findMock(id: string): Job {
+  const job = mockDb.jobs.find((j) => j.id === id);
+  if (!job) throw new MockNotFoundError('Job', id);
+  return job;
+}
+
+function backendPriority(urgency?: Urgency): 'LOW' | 'NORMAL' | 'HIGH' | 'URGENT' {
+  if (urgency === 'Emergency') return 'URGENT';
+  return 'NORMAL';
+}
+
+async function resolveServiceTarget(
+  serviceName?: string,
+  otherServiceName?: string,
+): Promise<{ serviceCategoryId?: string; otherServiceName?: string }> {
+  const services = await unwrap<Service[]>(api.get('/admin/services'));
+  const targetName = (otherServiceName?.trim() || serviceName?.trim() || '').toLowerCase();
+  const matched = services.find((s) => s.name.trim().toLowerCase() === targetName);
+  return {
+    serviceCategoryId: matched?.id,
+    ...(otherServiceName?.trim() ? { otherServiceName: otherServiceName.trim() } : {}),
+  };
 }
 
 export const jobsApi = {
@@ -171,7 +185,7 @@ export const jobsApi = {
     return mapBackendJob(response as Parameters<typeof mapBackendJob>[0]);
   },
 
-async updateWorkStatus(
+  async updateWorkStatus(
     id: string,
     workStatus: TechnicianWorkStatus,
     reason?: string,
@@ -211,40 +225,6 @@ async updateWorkStatus(
 
   /** Creates a request on behalf of a customer; the visit fee comes from the service settings. */
   async create(input: JobInput): Promise<Job> {
-<<<<<<< Updated upstream
-    if (!env.useMocks) return unwrap(api.post('/admin/jobs', input));
-    await delay();
-    const partyType = input.partyType ?? 'customer';
-    const account =
-      partyType === 'customer'
-        ? mockDb.customers.find((c) => c.id === input.customerId)
-        : mockDb.technicians.find((t) => t.id === input.customerId);
-    if (!account) throw new MockNotFoundError(partyType === 'customer' ? 'Customer' : 'Technician', input.customerId);
-    const service = findService(input.service);
-    const now = new Date().toISOString();
-    const number = Math.max(1040, ...mockDb.jobs.map((j) => Number(j.reference.slice(3)) || 0)) + 1;
-    const job: Job = {
-      id: `job_${Date.now()}`,
-      reference: `FD-${number}`,
-      service: service.name,
-      problem: input.problem.trim(),
-      urgency: input.urgency,
-      location: input.location.trim(),
-      customer: { id: account.id, name: account.name, phone: account.phone },
-      status: 'REQUESTED',
-      createdAt: now,
-      updatedAt: now,
-      visitFee: feeFor(service, input.urgency),
-      events: [
-        {
-          id: `evt_${Date.now()}_1`,
-          status: 'REQUESTED',
-          title: JOB_STATUS_LABEL.REQUESTED,
-          text: `Created by Fundi admin for ${account.name}: ${input.problem.trim()}`,
-          at: now,
-        },
-      ],
-=======
     const jobInput = input as BackendJobInput;
 
     validateCoordinates(jobInput);
@@ -292,37 +272,39 @@ async updateWorkStatus(
         : {}),
       requestType: jobInput.requestType ?? 'NORMAL',
       priority: backendPriority(jobInput.urgency),
->>>>>>> Stashed changes
     };
-    mockDb.jobs.unshift(job);
-    return clone(job);
+
+    if (!env.useMocks) {
+      const response = await unwrap(api.post('/admin/jobs', payload));
+      return mapBackendJob(response as Parameters<typeof mapBackendJob>[0]);
+    }
+
+    await delay();
+    const customer = mockDb.customers.find((c) => c.id === jobInput.customerId);
+    const createdJob = {
+      id: `job_${Date.now()}`,
+      reference: `FND-${Math.floor(1000 + Math.random() * 9000)}`,
+      service: jobInput.service,
+      problem: payload.description,
+      location: payload.locationAddress,
+      urgency: jobInput.urgency,
+      status: 'MATCHING' as JobStatus,
+      customer: {
+        id: jobInput.customerId,
+        name: customer?.name ?? 'Customer',
+        phone: customer?.phone ?? '',
+      },
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+      events: [],
+    } as unknown as Job;
+
+    mockDb.jobs.unshift(createdJob);
+    return clone(createdJob);
   },
 
   /** Edits the details of a job that has not been paid for yet, and logs the change. */
   async update(id: string, input: JobEditInput): Promise<Job> {
-<<<<<<< Updated upstream
-    if (!env.useMocks) return unwrap(api.patch(`/admin/jobs/${id}`, input));
-    await delay();
-    const job = findMock(id);
-    if (!canEdit(job)) throw new ApiError('This job can no longer be edited because the visit fee has been paid.', 409);
-    const service = findService(input.service);
-    Object.assign(job, {
-      service: service.name,
-      problem: input.problem.trim(),
-      urgency: input.urgency,
-      location: input.location.trim(),
-      visitFee: feeFor(service, input.urgency),
-      updatedAt: new Date().toISOString(),
-    });
-    job.events.push({
-      id: `evt_${job.id}_${job.events.length + 1}`,
-      status: job.status,
-      title: 'Details edited',
-      text: 'Fundi admin updated the service, problem, urgency or location.',
-      at: job.updatedAt,
-    });
-    return clone(job);
-=======
     const edit = input as JobEditInput & Partial<JobCreateExtras>;
 
     if (edit.latitude !== undefined || edit.longitude !== undefined) {
@@ -335,7 +317,7 @@ async updateWorkStatus(
 
     const serviceTarget = await resolveServiceTarget(
       edit.service,
-      edit.otherServiceName,
+      (edit as any).otherServiceName,
     );
 
     const payload = {
@@ -347,7 +329,7 @@ async updateWorkStatus(
       ...(edit.offeredAmount !== undefined
         ? { offeredAmount: edit.offeredAmount }
         : {}),
-      ...(edit.requestType ? { requestType: edit.requestType } : {}),
+      ...((edit as any).requestType ? { requestType: (edit as any).requestType } : {}),
       priority: backendPriority(edit.urgency),
     };
 
@@ -356,7 +338,6 @@ async updateWorkStatus(
     );
 
     return mapBackendJob(response as Parameters<typeof mapBackendJob>[0]);
->>>>>>> Stashed changes
   },
 
   /** Removes a mistaken or duplicate job; jobs with payments must be cancelled instead. */
@@ -365,7 +346,7 @@ async updateWorkStatus(
     await delay();
     const job = findMock(jobId);
     const overall = Number(
-      ((rating.quality + rating.professionalism + rating.arrival + rating.communication + rating.value) / 5).toFixed(1),
+      (((rating.quality ?? 0) + (rating.professionalism ?? 0) + (rating.arrival ?? 0) + (rating.communication ?? 0) + (rating.value ?? 0)) / 5).toFixed(1),
     );
     const nextRating = {
       ...rating,

@@ -361,41 +361,21 @@ function ExceptionBanner({ job }: { job: Job }) {
           aria-hidden
         />
         <div>
-<<<<<<< Updated upstream
-          <p className="text-sm font-semibold text-red-800">This job is disputed</p>
-          {dispute && <p className="mt-0.5 text-sm text-red-700">{dispute.text}</p>}
-          <Link href={`/admin/disputes/${job.id}`} className="mt-1 inline-block text-sm font-semibold text-red-800 underline">
-=======
           <p className="text-sm font-semibold text-red-800">
             This job is disputed
           </p>
-          <p className="mt-0.5 text-sm text-red-700">{job.dispute.reason}</p>
+          <p className="mt-0.5 text-sm text-red-700">{job.dispute?.reason}</p>
           <Link
             href={`/admin/disputes/${job.id}`}
             className="mt-2 inline-block text-sm font-semibold text-red-700 underline"
           >
->>>>>>> Stashed changes
             Review dispute
           </Link>
         </div>
       </div>
     );
   }
-<<<<<<< Updated upstream
-  if (job.status === 'CANCELLED') {
-    return (
-      <div className="mb-6 flex gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4">
-        <Ban className="h-5 w-5 shrink-0 text-slate-500" aria-hidden />
-        <div>
-          <p className="text-sm font-semibold text-slate-800">This job was cancelled</p>
-          {job.cancellationReason && <p className="mt-0.5 text-sm text-slate-600">{job.cancellationReason}</p>}
-        </div>
-      </div>
-    );
-  }
-=======
 
->>>>>>> Stashed changes
   return null;
 }
 
@@ -496,9 +476,6 @@ export function JobDetailView({ id }: { id: string }) {
 
   const isCompleted = String(job.status ?? '').toUpperCase() === 'COMPLETED';
   const split = visitFeeSplit(job, commissionRatePercent / 100);
-<<<<<<< Updated upstream
-  const visitPaid = job.events.some((e) => e.status === 'VISIT_PAID');
-=======
   const bookingFeeTotal = split.fundi + split.technician;
   const fetchedPaymentMethod = extractPaymentMethodFromResponse(paymentQuery.data);
   const paymentMethodLabel = formatPaymentMethod(
@@ -528,7 +505,6 @@ export function JobDetailView({ id }: { id: string }) {
               [label, `${score}/5`] as [string, React.ReactNode],
           )
     : [];
->>>>>>> Stashed changes
 
   return (
     <>
@@ -537,13 +513,9 @@ export function JobDetailView({ id }: { id: string }) {
       <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div>
           <div className="flex flex-wrap items-center gap-2">
-<<<<<<< Updated upstream
-            <h1 className="text-2xl font-bold tracking-tight text-slate-900">{job.reference}</h1>
-=======
             <h1 className="text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">
               {job.problem || job.service}
             </h1>
->>>>>>> Stashed changes
             <JobStatusBadge status={job.status} />
             <UrgencyBadge urgency={job.urgency} />
           </div>
@@ -733,60 +705,6 @@ export function JobDetailView({ id }: { id: string }) {
           )}
 
           <Card>
-<<<<<<< Updated upstream
-            <CardHeader title="Timeline" description="Every step of this job, newest first" />
-            <CardBody>
-              <JobTimeline events={job.events} />
-            </CardBody>
-          </Card>
-        </div>
-
-        <div className="space-y-6">
-          <Card>
-            <CardHeader title="People" />
-            <CardBody>
-              <Details
-                rows={[
-                  ['Customer', job.customer.name],
-                  ['Customer phone', formatPhone(job.customer.phone)],
-                  [
-                    'Technician',
-                    job.technician ? (
-                      <Link href={`/admin/technicians/${job.technician.id}`} className="text-brand-600 hover:text-brand-700">
-                        {job.technician.name}
-                      </Link>
-                    ) : (
-                      <span className="text-slate-400">Not assigned yet</span>
-                    ),
-                  ],
-                  ...(job.technician
-                    ? ([['Technician phone', formatPhone(job.technician.phone)]] as [string, React.ReactNode][])
-                    : []),
-                ]}
-              />
-            </CardBody>
-          </Card>
-
-          <Card>
-            <CardHeader title="Payment" />
-            <CardBody>
-              <Details
-                rows={[
-                  ['Visit fee', formatMoney(job.visitFee)],
-                  [`Fundi commission (${commissionRatePercent}%)`, formatMoney(split.fundi)],
-                  ['Technician share', formatMoney(split.technician)],
-                  [
-                    'Visit fee paid',
-                    visitPaid ? job.visitPaymentMethod : <span className="text-slate-400">Not yet</span>,
-                  ],
-                  ['Repair total', job.quote ? formatMoney(repairTotal(job)) : <span className="text-slate-400">No quote yet</span>],
-                  [
-                    'Repair settled by',
-                    job.settlementMethod ?? <span className="text-slate-400">Not recorded</span>,
-                  ],
-                ]}
-              />
-=======
             <CardHeader
               title="Recent activity"
               description="Latest updates for this job"
@@ -822,7 +740,6 @@ export function JobDetailView({ id }: { id: string }) {
                   )}
                 </>
               )}
->>>>>>> Stashed changes
             </CardBody>
           </Card>
 

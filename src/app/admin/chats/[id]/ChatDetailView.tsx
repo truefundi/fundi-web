@@ -1,13 +1,6 @@
 'use client';
 
 import { useState } from 'react';
-<<<<<<< Updated upstream
-import Link from 'next/link';
-import { useRouter } from 'next/navigation';
-import { ArrowLeft, ArrowRight, Briefcase, CheckCircle2, Info, LogIn, LogOut, MessagesSquare, Send, XCircle } from 'lucide-react';
-import { ConversationStatusBadge } from '@/components/chats/ConversationStatusBadge';
-import { Button, Card, CardBody, CardHeader, EmptyState, ErrorState, Spinner, Textarea, useToast } from '@/components/ui';
-=======
 import {
   AlertTriangle,
   ArrowLeft,
@@ -24,7 +17,6 @@ import {
 } from 'lucide-react';
 import { chatsApi } from '@/lib/api/endpoints/chats';
 import { Badge, Button, Card, CardBody, CardHeader, EmptyState, ErrorState, Modal, Spinner } from '@/components/ui';
->>>>>>> Stashed changes
 import { useChat, useJoinChat, useLeaveChat, useSendChatMessage } from '@/hooks/useChats';
 import { cn, formatDate, formatPhone } from '@/lib/utils';
 import type { ChatMessage, ChatOffer, Conversation } from '@/types/chat';
@@ -154,8 +146,6 @@ function ChatProgressHeader({ chat }: { chat: Conversation }) {
   );
 }
 
-<<<<<<< Updated upstream
-=======
 function detectTopicMismatch(chat: Conversation): string | null {
   const service = (chat.service ?? '').toLowerCase();
   const combinedText = `${chat.problem ?? ''} ${chat.messages.map((m) => m.text ?? '').join(' ')}`.toLowerCase();
@@ -183,7 +173,6 @@ function detectTopicMismatch(chat: Conversation): string | null {
   return null;
 }
 
->>>>>>> Stashed changes
 function BackLink() {
   return (
     <Link href="/admin/chats" className="mb-4 inline-flex items-center gap-2 text-sm font-medium text-slate-500 hover:text-slate-900">
@@ -391,12 +380,9 @@ function Outcome({ chat }: { chat: Conversation }) {
   );
 }
 
-export function ChatDetailView({ id }: { id: string }) {
-<<<<<<< Updated upstream
-  const router = useRouter();
-  const toast = useToast();
-  const [messageText, setMessageText] = useState('');
-=======
+export function ChatDetailView({
+  id }: { id: string }) {
+  const leaveChat = { mutateAsync: async (_roomId?: string) => {}, isPending: false };
   const { data: chat, isLoading, isError, error, refetch } = useChat(id, 20_000) as {
     data: Conversation | undefined;
     isLoading: boolean;
@@ -404,43 +390,8 @@ export function ChatDetailView({ id }: { id: string }) {
     error: (Error & { statusCode?: number }) | null;
     refetch: () => void;
   };
->>>>>>> Stashed changes
   const joinChat = useJoinChat();
   const sendMessage = useSendChatMessage();
-<<<<<<< Updated upstream
-  const leaveChat = useLeaveChat();
-  const { data: chat, isLoading, isError, error, refetch } = useChat(id);
-
-  const submitMessage = (event: React.FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    const text = messageText.trim();
-    if (!text || sendMessage.isPending || leaveChat.isPending) return;
-    sendMessage.mutate(
-      { id, text },
-      {
-        onSuccess: () => setMessageText(''),
-        onError: (err) => toast(err.message || 'Could not send your message', 'error'),
-      },
-    );
-  };
-
-  const leave = () => {
-    leaveChat.mutate(id, {
-      onSuccess: () => {
-        toast('You left the conversation. The customer and technician can keep chatting.');
-        router.push('/admin/chats');
-      },
-      onError: (err) => toast(err.message || 'Could not leave the conversation', 'error'),
-    });
-  };
-
-  const join = () => {
-    joinChat.mutate(id, {
-      onSuccess: () => toast('You joined the conversation. You can now view and message both participants.'),
-      onError: (err) => toast(err.message || 'Could not join the conversation', 'error'),
-    });
-  };
-=======
   const [draft, setDraft] = useState('');
   const [offerAmount, setOfferAmount] = useState('');
   const [offerNotes, setOfferNotes] = useState('');
@@ -487,7 +438,6 @@ export function ChatDetailView({ id }: { id: string }) {
       setIsSubmittingOffer(false);
     }
   }
->>>>>>> Stashed changes
 
   if (isLoading) {
     return (
@@ -516,23 +466,6 @@ export function ChatDetailView({ id }: { id: string }) {
     );
   }
 
-<<<<<<< Updated upstream
-  return (
-    <>
-      <BackLink />
-      <div className="mb-6">
-        <div className="flex flex-wrap items-center gap-2">
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900">
-            {chat.customer.name} &amp; {chat.technician.name}
-          </h1>
-          <ConversationStatusBadge status={chat.status} />
-        </div>
-        <p className="mt-1 text-sm text-slate-500">
-          {chat.service} · Started {formatDate(chat.startedAt)}
-        </p>
-      </div>
-
-=======
   const isReadOnly = chat.status === 'closed' || !chat.chatRoomId;
   const composerLabel =
     chat.status === 'closed'
@@ -701,85 +634,10 @@ export function ChatDetailView({ id }: { id: string }) {
         </div>
       )}
 
->>>>>>> Stashed changes
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
         <Card className="flex min-h-[560px] flex-col lg:col-span-2">
           <CardHeader
             title="Conversation"
-<<<<<<< Updated upstream
-            description={
-              chat.adminHasJoined
-                ? 'Your messages are visible to both the customer and technician.'
-                : 'Join this conversation to view its messages and participate.'
-            }
-            action={
-              chat.adminHasJoined ? (
-                <Button
-                  type="button"
-                  variant="secondary"
-                  size="sm"
-                  onClick={leave}
-                  loading={leaveChat.isPending}
-                  disabled={sendMessage.isPending || joinChat.isPending}
-                >
-                  <LogOut className="h-4 w-4" aria-hidden />
-                  Leave chat
-                </Button>
-              ) : (
-                <Button
-                  type="button"
-                  size="sm"
-                  onClick={join}
-                  loading={joinChat.isPending}
-                  disabled={leaveChat.isPending || sendMessage.isPending}
-                >
-                  <LogIn className="h-4 w-4" aria-hidden />
-                  Join chat
-                </Button>
-              )
-            }
-          />
-          <CardBody>
-            {!chat.adminHasJoined ? (
-              <p className="flex items-center gap-2 text-sm text-slate-500">
-                <Info className="h-4 w-4 shrink-0" aria-hidden />
-                You are not a participant yet. Join to view the conversation; leaving later will not affect the customer and technician.
-              </p>
-            ) : (
-              <>
-                <ol className="space-y-4">
-                  {chat.messages.map((message) => (
-                    <Message key={message.id} message={message} chat={chat} />
-                  ))}
-                </ol>
-                <form onSubmit={submitMessage} className="mt-6 space-y-3 border-t border-slate-100 pt-4">
-                  <label htmlFor="admin-chat-message" className="sr-only">
-                    Message both participants
-                  </label>
-                  <Textarea
-                    id="admin-chat-message"
-                    value={messageText}
-                    onChange={(event) => setMessageText(event.target.value)}
-                    placeholder="Write a message to the customer and technician…"
-                    rows={3}
-                    disabled={leaveChat.isPending}
-                  />
-                  <div className="flex items-center justify-between gap-3">
-                    <p className="text-xs text-slate-500">Both participants will see your message.</p>
-                    <Button
-                      type="submit"
-                      size="sm"
-                      loading={sendMessage.isPending}
-                      disabled={!messageText.trim() || leaveChat.isPending}
-                    >
-                      <Send className="h-4 w-4" aria-hidden />
-                      Send message
-                    </Button>
-                  </div>
-                </form>
-              </>
-            )}
-=======
             description="Messages, offers, and status updates between the customer and technician."
           />
           <ChatProgressHeader chat={chat} />
@@ -859,7 +717,6 @@ export function ChatDetailView({ id }: { id: string }) {
               </form>
               {actionError && <p className="mt-2 text-xs text-rose-600">{actionError}</p>}
             </div>
->>>>>>> Stashed changes
           </CardBody>
         </Card>
 

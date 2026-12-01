@@ -10,7 +10,7 @@ import { ADMIN_ROLES } from '@/types/approval';
 export function ApprovalsView() {
   const [tab, setTab] = useState<'queue' | 'chart'>('queue');
   const { user } = useAuth();
-  const roleLabel = ADMIN_ROLES.find((role) => role.value === user?.role)?.label ?? user?.role;
+  const roleLabel = ADMIN_ROLES.find((role) => role.value === ((user as any)?.role))?.label ?? ((user as any)?.role);
 
   return (
     <>

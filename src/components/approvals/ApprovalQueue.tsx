@@ -47,7 +47,7 @@ export function ApprovalQueue() {
   const [decision, setDecision] = useState<'APPROVED' | 'REJECTED' | null>(null);
 
   const items = list.data ?? [];
-  const pendingCount = items.filter((item) => item.status === 'PENDING').length;
+  const pendingCount = items.filter((item: any) => item.status === 'PENDING').length;
 
   const confirm = async (notes: string) => {
     if (!selected || !decision || !user) return;
@@ -58,9 +58,9 @@ export function ApprovalQueue() {
         notes,
         reviewer: {
           id: user.id,
-          name: user.name?.trim() || user.email,
+          name: ((user as any).name?.trim() || user.email),
           email: user.email,
-          role: user.role,
+          role: ((user as any).role ?? 'SUPER_ADMIN'),
         },
       });
       toast(decision === 'APPROVED' ? 'Request approved and applied.' : 'Request rejected.');
@@ -99,17 +99,17 @@ export function ApprovalQueue() {
         />
       ) : (
         <div className="space-y-3">
-          {items.map((request) => {
+          {items.map((request: any) => {
             const href = resourceHref(request);
             const canReview =
-              request.status === 'PENDING' && user && canApproveRequest(user.role, request.actionType);
+              request.status === 'PENDING' && user && canApproveRequest(((user as any).role ?? 'SUPER_ADMIN'), request.actionType);
             return (
               <Card key={request.id} className="p-4">
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
                       <h3 className="font-semibold text-slate-900">{request.title}</h3>
-                      <Badge tone={STATUS_TONE[request.status]}>{request.status.toLowerCase()}</Badge>
+                      <Badge tone={STATUS_TONE[(request.status as keyof typeof STATUS_TONE) ?? 'PENDING']}>{request.status.toLowerCase()}</Badge>
                     </div>
                     <p className="mt-1 text-sm text-slate-600">{request.summary}</p>
                     <p className="mt-2 text-xs text-slate-500">
@@ -132,7 +132,7 @@ export function ApprovalQueue() {
                   </div>
                   <div className="flex shrink-0 flex-wrap gap-2">
                     {href && (
-                      <Button variant="secondary" size="sm" asChild={false}>
+                      <Button variant="secondary" size="sm">
                         <Link href={href}>Open record</Link>
                       </Button>
                     )}

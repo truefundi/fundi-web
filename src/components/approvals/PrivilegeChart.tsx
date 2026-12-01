@@ -40,8 +40,8 @@ export function PrivilegeChart() {
               <th className="px-4 py-3 font-semibold">Action</th>
               {ADMIN_ROLES.map((role) => (
                 <th key={role.value} className="px-4 py-3 font-semibold">
-                  <span className={cn(user?.role === role.value && 'text-brand-700')}>{role.label}</span>
-                  {user?.role === role.value && (
+                  <span className={cn(((user as any)?.role) === role.value && 'text-brand-700')}>{role.label}</span>
+                  {((user as any)?.role) === role.value && (
                     <span className="ml-2 rounded-full bg-brand-100 px-1.5 py-0.5 text-[10px] font-semibold normal-case tracking-normal text-brand-800">
                       You
                     </span>

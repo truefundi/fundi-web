@@ -28,8 +28,8 @@ export type BackendTechnician = {
     publicLocationLabel?: string | null;
   } | null;
   nationalIdNumber?: string | null;
-  gender?: Technician['gender'] | null;
-  paymentMethod?: Technician['paymentMethod'] | null;
+  gender?: string | null;
+  paymentMethod?: string | null;
   paymentNumber?: string | null;
   profilePictureUrl?: string | null;
   createdAt: string;
@@ -75,10 +75,5 @@ export function mapBackendTechnician(profile: BackendTechnician): Technician {
       ...(profile.rejectionReason ? { rejectionReason: profile.rejectionReason } : {}),
     },
     workSettings: { radiusKm: 10, maxJobsPerDay: 4, hours: 'always' },
-    gender: profile.gender ?? undefined,
-    nationalIdNumber: profile.nationalIdNumber ?? undefined,
-    paymentMethod: profile.paymentMethod ?? undefined,
-    paymentNumber: profile.paymentNumber ?? undefined,
-    profilePictureUrl: profile.profilePictureUrl ?? undefined,
   };
 }
