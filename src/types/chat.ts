@@ -1,11 +1,16 @@
-import type { JobParty } from './job';
+import type { JobParty, JobWorkStatus } from './job';
 
 /**
  * Customers choose a technician in the mobile app and chat to agree on the visit.
  * Admins can join a conversation to message both parties, then leave without
  * affecting the customer-technician conversation.
  */
+<<<<<<< Updated upstream
 export type ConversationStatus = 'negotiating' | 'agreed' | 'declined';
+=======
+export type ConversationStatus =
+  'pending' | 'negotiating' | 'agreed' | 'declined' | 'expired' | 'closed';
+>>>>>>> Stashed changes
 
 export const CONVERSATION_STATUSES: ConversationStatus[] = ['negotiating', 'agreed', 'declined'];
 
@@ -22,6 +27,7 @@ export interface ChatMessage {
   senderName?: string;
   text: string;
   at: string;
+  offer?: ChatOffer;
 }
 
 export interface Conversation {
@@ -33,6 +39,9 @@ export interface Conversation {
   technician: JobParty;
   /** Set when the customer and technician agreed and a job was created. */
   jobId?: string;
+  currency?: string;
+  offerCount?: number;
+  workStatus?: JobWorkStatus;
   jobReference?: string;
   /** Set when the customer declined this technician. */
   declineReason?: string;
@@ -43,9 +52,24 @@ export interface Conversation {
   messages: ChatMessage[];
   /** Whether the authenticated admin explicitly joined this conversation. */
   adminHasJoined?: boolean;
+  /** The chat-room ID used for ordinary participant messages, separate from negotiation ID. */
+  chatRoomId?: string;
 }
 
 export interface ConversationQuery {
   search?: string;
   status?: ConversationStatus;
 }
+<<<<<<< Updated upstream
+=======
+
+export interface ChatOffer {
+  id: string;
+  amount: number;
+  currency: string;
+  status: string;
+  senderRole: 'customer' | 'technician';
+  notes?: string | null;
+  expiresAt?: string | null;
+}
+>>>>>>> Stashed changes

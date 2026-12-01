@@ -1,5 +1,8 @@
-import { Bell, Menu } from 'lucide-react';
+'use client';
+
+import { Menu } from 'lucide-react';
 import { AdminQuickJump } from './AdminQuickJump';
+import { NotificationCenter } from './NotificationCenter';
 import { ThemeToggle } from './ThemeToggle';
 import { UserMenu } from './UserMenu';
 
@@ -18,9 +21,7 @@ export function Topbar({ onMenuClick }: { onMenuClick: () => void }) {
 
       <div className="ml-auto flex shrink-0 items-center gap-2 sm:gap-3">
         <ThemeToggle />
-        <button className="rounded-full p-2 text-slate-500 hover:bg-slate-100" aria-label="Notifications">
-          <Bell className="h-5 w-5" />
-        </button>
+        <NotificationCenter />
         <UserMenu />
       </div>
     </header>

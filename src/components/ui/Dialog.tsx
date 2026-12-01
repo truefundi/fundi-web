@@ -14,6 +14,7 @@ export function Modal({
   children,
   footer,
   variant = 'dialog',
+  size = 'default',
 }: {
   open: boolean;
   onClose: () => void;
@@ -23,6 +24,8 @@ export function Modal({
   footer?: React.ReactNode;
   /** `drawer` slides in from the right (edit forms); `dialog` is centred. */
   variant?: 'dialog' | 'drawer';
+  /** Larger viewport for multi-step forms. */
+  size?: 'default' | 'large';
 }) {
   const titleId = useId();
   const panelRef = useRef<HTMLDivElement>(null);
@@ -57,7 +60,15 @@ export function Modal({
         tabIndex={-1}
         className={cn(
           'relative flex flex-col bg-white shadow-xl focus:outline-none',
+<<<<<<< Updated upstream
           drawer ? 'h-full w-full max-w-md' : 'max-h-[90vh] w-full max-w-md rounded-xl',
+=======
+          drawer
+            ? 'h-full w-full max-w-md'
+            : size === 'large'
+              ? 'max-h-[calc(100vh-2rem)] w-full max-w-6xl rounded-xl'
+              : 'max-h-[90vh] w-full max-w-3xl rounded-xl',
+>>>>>>> Stashed changes
         )}
       >
         <div className="flex items-start justify-between gap-4 border-b border-slate-100 px-6 py-4">

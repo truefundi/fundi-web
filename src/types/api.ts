@@ -7,6 +7,7 @@ import type { UserRole } from './user';
 export interface ApiResponse<T = unknown> {
   data?: T;
   error?: string;
+  details?: Record<string, unknown>;
   /** HTTP status, or 0 when the request never reached the server. */
   statusCode: number;
 }

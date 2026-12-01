@@ -26,7 +26,25 @@ All routes are relative to `NEXT_PUBLIC_API_URL` (e.g. `http://localhost:3000/ap
 | POST | `/admin/technicians/:id/verification/approve` | — | `Technician` |
 | POST | `/admin/technicians/:id/verification/reject` | `{ reason: string }` | `Technician` |
 
+<<<<<<< Updated upstream
 ### Enums and query semantics
+=======
+- Customers and users: `/users` with `{ data, pagination }`.
+- Technicians: `/admin/technicians`; identity edits use the linked `/users/:id`.
+- Categories: `/catalog/admin/categories` and `/catalog/categories/:id`.
+  Fees are whole RWF amounts; zero is preserved.
+- Jobs, ratings, counts: `/admin/jobs`, `/:id/rating`, and `/summary`.
+- Technician matching and offers: `/admin/jobs/matching-technicians` and
+  `/:jobId/propose-technician`.
+- Chats combine `/admin/chat/rooms/by-job/:jobId`,
+  `/admin/chat/rooms/:id/messages`, and the read-only
+  `/admin/conversations/:id` negotiation history.
+- Documents: `/admin/technicians/:id/documents` and `/admin/technician-documents`.
+- Payments and disputes: `/admin/payments` and `/admin/disputes`.
+- Broadcasts: `/admin/broadcasts/preview` and `/admin/broadcasts`.
+- Landing ads: public `/ads`, admin `/admin/ads`, and multipart `/:id/image`.
+- Password changes: `/auth/admin/change-password`; success requires signing in again.
+>>>>>>> Stashed changes
 
 - **Enums**
   - `AccountStatus`: `active | suspended | inactive`

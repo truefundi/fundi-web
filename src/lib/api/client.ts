@@ -44,11 +44,26 @@ function errorMessage(body: unknown, fallback: string): string {
   return fallback;
 }
 
+<<<<<<< Updated upstream
 /**
  * Low-level request helper. Never throws: failures are returned as
  * `{ error, statusCode }` so callers can render them directly.
  */
 export async function request<T>(endpoint: string, options: RequestOptions = {}): Promise<ApiResponse<T>> {
+=======
+function errorDetails(body: unknown): Record<string, unknown> | undefined {
+  if (body && typeof body === 'object' && !Array.isArray(body)) {
+    return body as Record<string, unknown>;
+  }
+  return undefined;
+}
+
+export async function request<T>(
+  endpoint: string,
+  options: RequestOptions = {},
+  retried = false,
+): Promise<ApiResponse<T>> {
+>>>>>>> Stashed changes
   const { body, query, timeoutMs = env.apiTimeoutMs, headers, ...init } = options;
 
   const controller = new AbortController();
@@ -73,6 +88,7 @@ export async function request<T>(endpoint: string, options: RequestOptions = {})
     if (!response.ok) {
       return {
         error: errorMessage(data, `Request failed with status ${response.status}`),
+        details: errorDetails(data),
         statusCode: response.status,
       };
     }
@@ -95,6 +111,10 @@ export class ApiError extends Error {
   constructor(
     message: string,
     public statusCode: number,
+<<<<<<< Updated upstream
+=======
+    public details?: Record<string, unknown>,
+>>>>>>> Stashed changes
   ) {
     super(message);
     this.name = 'ApiError';
@@ -104,7 +124,7 @@ export class ApiError extends Error {
 /** Turns an ApiResponse into data-or-throw, for callers like React Query that expect rejections. */
 export async function unwrap<T>(response: Promise<ApiResponse<T>>): Promise<T> {
   const res = await response;
-  if (res.error) throw new ApiError(res.error, res.statusCode);
+  if (res.error) throw new ApiError(res.error, res.statusCode, res.details);
   return res.data as T;
 }
 

@@ -1,5 +1,9 @@
+<<<<<<< Updated upstream
 import { env } from '@/config/env';
 import { clone, delay, mockDb, MockNotFoundError } from '@/mocks/mock-db';
+=======
+﻿import { DEFAULT_PAGE_SIZE } from '@/config/pagination';
+>>>>>>> Stashed changes
 import type { JobQuery, JobStats, PaginatedResponse } from '@/types/api';
 import { canDelete, canEdit } from '@/lib/jobs';
 import {
@@ -18,10 +22,71 @@ import type { Service } from '@/types/service';
 import { api, ApiError, unwrap } from '../client';
 import { DEFAULT_PAGE_SIZE } from '../mock-utils';
 
+<<<<<<< Updated upstream
 function findMock(id: string): Job {
   const job = mockDb.jobs.find((j) => j.id === id);
   if (!job) throw new MockNotFoundError('Job', id);
   return job;
+=======
+type JobCoordinates = {
+  latitude: number;
+  longitude: number;
+};
+
+type JobCreateExtras = JobCoordinates & {
+  offeredAmount?: number;
+};
+
+type BackendJobInput = JobInput & JobCreateExtras;
+
+export interface MatchingTechnicianPreview {
+  technicianId: string;
+  availabilityStatus: 'ONLINE' | 'OFFLINE';
+  company?: { id: string; name: string } | null;
+}
+
+export type TechnicianOfferAvailability = MatchingTechnicianPreview['availabilityStatus'];
+
+export type TechnicianWorkStatus =
+  | 'HEADING_TO_LOCATION'
+  | 'ARRIVED'
+  | 'IN_PROGRESS'
+  | 'ON_HOLD'
+  | 'COMPLETED';
+
+function roundCoord(value: number): number {
+  return Math.round(value * 1_000_000) / 1_000_000;
+}
+
+function validateCoordinates(input: JobCoordinates): void {
+  if (
+    !Number.isFinite(input.latitude) ||
+    input.latitude < -90 ||
+    input.latitude > 90
+  ) {
+    throw new ApiError('Please provide a valid latitude.', 400);
+  }
+
+  if (
+    !Number.isFinite(input.longitude) ||
+    input.longitude < -180 ||
+    input.longitude > 180
+  ) {
+    throw new ApiError('Please provide a valid longitude.', 400);
+  }
+}
+
+function validateOptionalAmount(offeredAmount?: number): void {
+  if (offeredAmount === undefined) return;
+
+  if (
+    !Number.isInteger(offeredAmount) ||
+    offeredAmount <= 0 ||
+    offeredAmount > 2_000_000_000
+  ) {
+    throw new ApiError('Please enter a valid technician payment amount.', 400);
+  }
+>>>>>>> Stashed changes
 }
 
 function matchesSearch(job: Job, search?: string): boolean {
@@ -77,6 +142,50 @@ export const jobsApi = {
     return { total: mockDb.jobs.length, byStatus, byGroup };
   },
 
+  async matchingTechnicians(
+    input: JobCoordinates & { serviceCategoryId: string },
+  ): Promise<MatchingTechnicianPreview[]> {
+    return unwrap(
+      api.get<MatchingTechnicianPreview[]>('/admin/jobs/matching-technicians', {
+        query: {
+          ...input,
+          includeOffline: true,
+        },
+      }),
+    );
+  },
+
+  async proposeTechnician(
+    id: string,
+    technicianId: string,
+    availabilityStatus: TechnicianOfferAvailability,
+    companyId?: string,
+  ): Promise<Job> {
+    const response = await unwrap(
+      api.post(`/admin/jobs/${id}/propose-technician`, {
+        technicianId,
+        availabilityStatus,
+        ...(companyId ? { companyId } : {}),
+      }),
+    );
+    return mapBackendJob(response as Parameters<typeof mapBackendJob>[0]);
+  },
+
+async updateWorkStatus(
+    id: string,
+    workStatus: TechnicianWorkStatus,
+    reason?: string,
+  ): Promise<Job> {
+    const trimmedReason = reason?.trim();
+    const response = await unwrap(
+      api.patch(`/admin/jobs/${id}/work-status`, {
+        workStatus,
+        ...(trimmedReason ? { reason: trimmedReason } : {}),
+      }),
+    );
+    return mapBackendJob(response as Parameters<typeof mapBackendJob>[0]);
+  },
+
   async cancel(id: string, reason: string): Promise<Job> {
     if (!env.useMocks) return unwrap(api.post(`/admin/jobs/${id}/cancel`, { reason }));
     await delay();
@@ -102,6 +211,7 @@ export const jobsApi = {
 
   /** Creates a request on behalf of a customer; the visit fee comes from the service settings. */
   async create(input: JobInput): Promise<Job> {
+<<<<<<< Updated upstream
     if (!env.useMocks) return unwrap(api.post('/admin/jobs', input));
     await delay();
     const partyType = input.partyType ?? 'customer';
@@ -134,6 +244,55 @@ export const jobsApi = {
           at: now,
         },
       ],
+=======
+    const jobInput = input as BackendJobInput;
+
+    validateCoordinates(jobInput);
+    validateOptionalAmount(jobInput.offeredAmount);
+
+    if (!jobInput.problem.trim() || !jobInput.location.trim()) {
+      throw new ApiError(
+        'Problem description and service address are required.',
+        400,
+      );
+    }
+
+    if (!jobInput.paymentId?.trim()) {
+      throw new ApiError(
+        'A valid booking payment reference is required for this customer.',
+        400,
+      );
+    }
+
+    const serviceTarget = await resolveServiceTarget(
+      jobInput.service,
+      jobInput.otherServiceName,
+    );
+
+    if (!serviceTarget.serviceCategoryId) {
+      throw new ApiError(
+        'A catalog service category is required to create a paid job booking.',
+        400,
+      );
+    }
+
+    const payload = {
+      customerId: jobInput.customerId,
+      paymentId: jobInput.paymentId.trim(),
+      ...(jobInput.phoneVerificationId?.trim()
+        ? { phoneVerificationId: jobInput.phoneVerificationId.trim() }
+        : {}),
+      serviceCategoryId: serviceTarget.serviceCategoryId,
+      description: jobInput.problem.trim(),
+      locationAddress: jobInput.location.trim(),
+      latitude: roundCoord(jobInput.latitude),
+      longitude: roundCoord(jobInput.longitude),
+      ...(jobInput.offeredAmount !== undefined
+        ? { offeredAmount: jobInput.offeredAmount }
+        : {}),
+      requestType: jobInput.requestType ?? 'NORMAL',
+      priority: backendPriority(jobInput.urgency),
+>>>>>>> Stashed changes
     };
     mockDb.jobs.unshift(job);
     return clone(job);
@@ -141,6 +300,7 @@ export const jobsApi = {
 
   /** Edits the details of a job that has not been paid for yet, and logs the change. */
   async update(id: string, input: JobEditInput): Promise<Job> {
+<<<<<<< Updated upstream
     if (!env.useMocks) return unwrap(api.patch(`/admin/jobs/${id}`, input));
     await delay();
     const job = findMock(id);
@@ -162,6 +322,41 @@ export const jobsApi = {
       at: job.updatedAt,
     });
     return clone(job);
+=======
+    const edit = input as JobEditInput & Partial<JobCreateExtras>;
+
+    if (edit.latitude !== undefined || edit.longitude !== undefined) {
+      validateCoordinates({
+        latitude: edit.latitude ?? Number.NaN,
+        longitude: edit.longitude ?? Number.NaN,
+      });
+    }
+    validateOptionalAmount(edit.offeredAmount);
+
+    const serviceTarget = await resolveServiceTarget(
+      edit.service,
+      edit.otherServiceName,
+    );
+
+    const payload = {
+      ...serviceTarget,
+      description: edit.problem.trim(),
+      locationAddress: edit.location.trim(),
+      ...(edit.latitude !== undefined ? { latitude: roundCoord(edit.latitude) } : {}),
+      ...(edit.longitude !== undefined ? { longitude: roundCoord(edit.longitude) } : {}),
+      ...(edit.offeredAmount !== undefined
+        ? { offeredAmount: edit.offeredAmount }
+        : {}),
+      ...(edit.requestType ? { requestType: edit.requestType } : {}),
+      priority: backendPriority(edit.urgency),
+    };
+
+    const response = await unwrap(
+      api.patch(`/admin/jobs/${id}`, payload),
+    );
+
+    return mapBackendJob(response as Parameters<typeof mapBackendJob>[0]);
+>>>>>>> Stashed changes
   },
 
   /** Removes a mistaken or duplicate job; jobs with payments must be cancelled instead. */
@@ -187,6 +382,13 @@ export const jobsApi = {
       at: job.updatedAt,
     });
     return clone(job);
+  },
+
+  async confirmCompletion(id: string): Promise<Job> {
+    const response = await unwrap(
+      api.post(`/admin/jobs/${id}/confirm-completion`),
+    );
+    return mapBackendJob(response as Parameters<typeof mapBackendJob>[0]);
   },
 
   async remove(id: string): Promise<void> {

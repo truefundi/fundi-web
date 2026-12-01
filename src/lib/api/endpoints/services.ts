@@ -71,3 +71,24 @@ export const servicesApi = {
     mockDb.services = mockDb.services.filter((s) => s.id !== id);
   },
 };
+<<<<<<< Updated upstream
+=======
+export interface PublicCatalogService {
+  id: string;
+  name: string;
+  slug?: string;
+  description?: string | null;
+  bookingFee: number;
+  sosBookingFee?: number | null;
+  customerBookingFee?: number | null;
+}
+
+export const publicCatalogApi = {
+  async listServices(): Promise<PublicCatalogService[]> {
+    const response = await unwrap<PublicCatalogService[]>(
+      api.get('/catalog/services'),
+    );
+    return Array.isArray(response) ? response : [];
+  },
+};
+>>>>>>> Stashed changes

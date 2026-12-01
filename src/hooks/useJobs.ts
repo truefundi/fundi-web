@@ -2,6 +2,7 @@
 
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { jobsApi } from '@/lib/api';
+import type { TechnicianOfferAvailability } from '@/lib/api/endpoints/jobs';
 import type { JobQuery } from '@/types/api';
 import type { Job, JobEditInput, JobInput, JobParty } from '@/types/job';
 
@@ -35,8 +36,12 @@ export function usePaymentJobs() {
   });
 }
 
-export function useJob(id: string) {
-  return useQuery({ queryKey: jobKeys.detail(id), queryFn: () => jobsApi.get(id) });
+export function useJob(id: string, refetchInterval?: number) {
+  return useQuery({
+    queryKey: jobKeys.detail(id),
+    queryFn: () => jobsApi.get(id),
+    refetchInterval,
+  });
 }
 
 export function useJobStats() {
@@ -63,6 +68,27 @@ export const useReassignJob = () =>
   useJobMutation(({ id, technician }: { id: string; technician: JobParty }) => jobsApi.reassign(id, technician));
 
 export const useCreateJob = () => useJobMutation((input: JobInput) => jobsApi.create(input));
+
+export const useProposeTechnician = () =>
+  useJobMutation(
+    ({
+      id,
+      technicianId,
+      availabilityStatus,
+      companyId,
+    }: {
+      id: string;
+      technicianId: string;
+      availabilityStatus: TechnicianOfferAvailability;
+      companyId?: string;
+    }) =>
+      jobsApi.proposeTechnician(
+        id,
+        technicianId,
+        availabilityStatus,
+        companyId,
+      ),
+  );
 
 export const useUpdateJob = () =>
   useJobMutation(({ id, input }: { id: string; input: JobEditInput }) => jobsApi.update(id, input));

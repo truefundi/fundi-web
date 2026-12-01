@@ -1,7 +1,7 @@
-'use client';
+﻿'use client';
 
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { customersApi } from '@/lib/api';
+import { customersApi, type CreateCustomerInput, type UpdateCustomerInput } from '@/lib/api/endpoints/customers';
 import { dashboardKeys } from '@/hooks/useDashboard';
 import type { CustomerQuery } from '@/types/api';
 import type { AccountStatus } from '@/types/customer';
@@ -25,10 +25,46 @@ export function useAdminStats() {
   return useQuery({ queryKey: statsKey, queryFn: customersApi.stats });
 }
 
+export function useCreateCustomer() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: CreateCustomerInput) => customersApi.create(input),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: customerKeys.all });
+      queryClient.invalidateQueries({ queryKey: statsKey });
+      queryClient.invalidateQueries({ queryKey: dashboardKeys.peopleGrowth });
+    },
+  });
+}
+
+export function useUpdateCustomer() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, input }: { id: string; input: UpdateCustomerInput }) => customersApi.update(id, input),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: customerKeys.all });
+      queryClient.invalidateQueries({ queryKey: statsKey });
+      queryClient.invalidateQueries({ queryKey: dashboardKeys.peopleGrowth });
+    },
+  });
+}
+
 export function useUpdateCustomerStatus() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({ id, status }: { id: string; status: AccountStatus }) => customersApi.updateStatus(id, status),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: customerKeys.all });
+      queryClient.invalidateQueries({ queryKey: statsKey });
+      queryClient.invalidateQueries({ queryKey: dashboardKeys.peopleGrowth });
+    },
+  });
+}
+
+export function useDeleteCustomer() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => customersApi.remove(id),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: customerKeys.all });
       queryClient.invalidateQueries({ queryKey: statsKey });

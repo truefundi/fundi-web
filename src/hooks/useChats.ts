@@ -20,9 +20,13 @@ export function useChats(query: ConversationQuery) {
   });
 }
 
-export function useChat(id: string) {
+export function useChat(id: string, refetchInterval?: number) {
   const { user } = useAuth();
-  return useQuery({ queryKey: chatKeys.detail(id, user?.id), queryFn: () => chatsApi.get(id, user?.id) });
+  return useQuery({
+    queryKey: chatKeys.detail(id, user?.id),
+    queryFn: () => chatsApi.get(id, user?.id),
+    refetchInterval,
+  });
 }
 
 export function useSendChatMessage() {
