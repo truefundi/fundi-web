@@ -190,3 +190,10 @@ export function useJobSummary() {
     }),
   });
 }
+
+export function useJobPipeline() {
+  return useQuery({
+    queryKey: dashboardKeys.jobPipeline,
+    queryFn: ({ signal }) => dashboardApi.jobPipeline(signal),
+  });
+}

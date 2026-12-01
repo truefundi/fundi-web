@@ -28,6 +28,10 @@ export const dashboardApi = {
     return unwrap(api.get("/admin/dashboard/overview", { query, signal }));
   },
 
+  async jobPipeline(signal?: AbortSignal): Promise<JobPipeline> {
+    return unwrap(api.get("/admin/jobs/pipeline", { signal }));
+  },
+
   trends(query: DashboardQuery, signal?: AbortSignal): Promise<DashboardTrends> {
     return unwrap(api.get("/admin/dashboard/trends", { query, signal }));
   },
