@@ -1,125 +1,159 @@
-import { env } from '@/config/env';
-import { clone, delay, mockDb, MockNotFoundError } from '@/mocks/mock-db';
+import { mapBackendTechnician, type BackendTechnician } from '@/lib/api/adapters/technicians';
 import type { PaginatedResponse, TechnicianQuery } from '@/types/api';
 import type { AccountStatus } from '@/types/customer';
-import type { Technician, TechnicianInput, TechnicianProfilePatch, TechnicianVerification } from '@/types/technician';
-import { api, ApiError, unwrap } from '../client';
-import { queryAccounts } from '../mock-utils';
+import type { ServiceExperience, Technician, TechnicianInput, TechnicianProfilePatch, VerificationStatus } from '@/types/technician';
+import { api, unwrap } from '../client';
 
-/** Reviewer recorded on mock decisions; the real API takes it from the admin session. */
-const MOCK_REVIEWER = 'Fundi Admin';
+const ACCOUNT_TO_API: Record<AccountStatus, 'ACTIVE' | 'SUSPENDED' | 'INACTIVE'> = {
+  active: 'ACTIVE',
+  suspended: 'SUSPENDED',
+  inactive: 'INACTIVE',
+};
 
-function findMock(id: string): Technician {
-  const technician = mockDb.technicians.find((t) => t.id === id);
-  if (!technician) throw new MockNotFoundError('Technician', id);
-  return technician;
+const VERIFICATION_TO_API: Record<VerificationStatus, 'PENDING' | 'APPROVED' | 'REJECTED'> = {
+  not_submitted: 'PENDING',
+  pending: 'PENDING',
+  verified: 'APPROVED',
+  rejected: 'REJECTED',
+};
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+function toLiveQuery(query: TechnicianQuery) {
+  return {
+    search: query.search,
+    page: query.page,
+    limit: query.pageSize,
+    category: query.trade,
+    verificationStatus: query.verification ? VERIFICATION_TO_API[query.verification] : undefined,
+    status: query.status ? ACCOUNT_TO_API[query.status] : undefined,
+    availabilityStatus: query.available === undefined ? undefined : query.available ? 'ONLINE' : 'OFFLINE',
+  };
 }
 
-function review(technician: Technician, changes: Partial<TechnicianVerification>): Technician {
-  technician.verification = {
-    ...technician.verification,
-    ...changes,
-    reviewedAt: new Date().toISOString(),
-    reviewedBy: MOCK_REVIEWER,
-  };
-  return clone(technician);
+async function readLive(profile: Promise<BackendTechnician> | BackendTechnician): Promise<Technician> {
+  return mapBackendTechnician(await profile);
+}
+
+function apiServiceExperiences(
+  experiences: ServiceExperience[] | undefined,
+): Array<{ categoryId?: string; customName?: string; yearsOfExperience: number }> | undefined {
+  if (!experiences) return undefined;
+  return experiences
+    .map((experience) => {
+      const yearsOfExperience = Number.isFinite(experience.yearsOfExperience)
+        ? Math.max(0, Math.min(60, Math.round(experience.yearsOfExperience)))
+        : 1;
+      if (experience.categoryId && UUID.test(experience.categoryId)) {
+        return { categoryId: experience.categoryId, yearsOfExperience };
+      }
+      return { customName: (experience.customName || '').trim(), yearsOfExperience };
+    })
+    .filter((experience) => experience.categoryId || Boolean(experience.customName));
+}
+
+type ProfileInput = TechnicianInput | TechnicianProfilePatch;
+
+function profilePayload(input: ProfileInput, isCreate: boolean) {
+  const payload: Record<string, unknown> = {};
+  const address = input.location?.trim();
+
+  if (input.name !== undefined) payload.fullName = input.name.trim();
+  if (input.phone !== undefined) payload.phoneNumber = input.phone.replace(/\s/g, '');
+  if (input.email !== undefined) payload.email = input.email.trim() || null;
+  if (input.location !== undefined) {
+    payload.baseAddress = address || 'Kigali, Rwanda';
+    payload.publicLocationLabel = (address || 'Kigali').split(',')[0].trim();
+  }
+  if (input.baseLatitude !== undefined) payload.baseLatitude = input.baseLatitude;
+  else if (isCreate) payload.baseLatitude = -1.9441;
+  if (input.baseLongitude !== undefined) payload.baseLongitude = input.baseLongitude;
+  else if (isCreate) payload.baseLongitude = 30.0619;
+  if (input.gender !== undefined) payload.gender = input.gender;
+  if (input.nationalIdNumber !== undefined) {
+    const nationalId = input.nationalIdNumber.trim();
+    if (nationalId && !/^\*{4}\d{4}$/.test(nationalId)) payload.nationalIdNumber = nationalId;
+  }
+  if (input.paymentMethod !== undefined) payload.paymentMethod = input.paymentMethod;
+  if (input.paymentNumber !== undefined) payload.paymentNumber = input.paymentNumber.replace(/\s/g, '');
+  if (input.serviceExperiences !== undefined) {
+    payload.serviceExperiences = apiServiceExperiences(input.serviceExperiences);
+  }
+  return payload;
 }
 
 export const techniciansApi = {
-  async list(query: TechnicianQuery = {}): Promise<PaginatedResponse<Technician>> {
-    if (!env.useMocks) return unwrap(api.get('/admin/technicians', { query: { ...query } }));
-    await delay();
-    return clone(
-      queryAccounts(
-        mockDb.technicians,
-        query,
-        (t) =>
-          (!query.verification || t.verification.status === query.verification) &&
-          (!query.trade || t.trades.includes(query.trade)) &&
-          (query.available === undefined || t.isAvailable === query.available),
+  async list(
+    query: TechnicianQuery = {},
+    signal?: AbortSignal,
+  ): Promise<PaginatedResponse<Technician>> {
+    const response = await unwrap(
+      api.get<{ data: BackendTechnician[]; pagination: { page: number; limit: number; total: number } }>(
+        '/admin/technicians',
+        { query: toLiveQuery(query), signal },
+      ),
+    );
+    return {
+      items: (response.data || []).map(mapBackendTechnician),
+      total: response.pagination?.total ?? 0,
+      page: response.pagination?.page ?? 1,
+      pageSize: response.pagination?.limit ?? 20,
+    };
+  },
+
+  async get(id: string, signal?: AbortSignal): Promise<Technician> {
+    return readLive(
+      unwrap(api.get<BackendTechnician>(`/admin/technicians/${id}`, { signal })),
+    );
+  },
+
+  /** Profile fields and user identity are all accepted by the admin profile DTO. */
+  async update(id: string, patch: TechnicianProfilePatch): Promise<Technician> {
+    const payload = profilePayload(patch, false);
+    if (Object.keys(payload).length === 0) return techniciansApi.get(id);
+    return readLive(unwrap(api.patch<BackendTechnician>(`/admin/technicians/${id}`, payload)));
+  },
+
+  async updateStatus(id: string, status: AccountStatus): Promise<Technician> {
+    const apiStatus = ACCOUNT_TO_API[status] ?? (status.toUpperCase() as 'ACTIVE' | 'SUSPENDED' | 'INACTIVE');
+    return readLive(unwrap(api.patch<BackendTechnician>(`/admin/technicians/${id}/status`, { status: apiStatus })));
+  },
+
+  async approve(id: string): Promise<Technician> {
+    return readLive(
+      unwrap(
+        api.patch<BackendTechnician>(`/admin/technicians/${id}/verification-status`, {
+          verificationStatus: 'APPROVED',
+        }),
       ),
     );
   },
 
-  async get(id: string): Promise<Technician> {
-    if (!env.useMocks) return unwrap(api.get(`/admin/technicians/${id}`));
-    await delay();
-    return clone(findMock(id));
+  async reject(id: string, _reason?: string): Promise<Technician> {
+    return readLive(
+      unwrap(
+        api.patch<BackendTechnician>(`/admin/technicians/${id}/verification-status`, {
+          verificationStatus: 'REJECTED',
+        }),
+      ),
+    );
   },
 
-  async update(id: string, patch: TechnicianProfilePatch): Promise<Technician> {
-    if (!env.useMocks) return unwrap(api.patch(`/admin/technicians/${id}`, patch));
-    await delay();
-    const technician = findMock(id);
-    const { workSettings, ...rest } = patch;
-    Object.assign(technician, rest);
-    if (workSettings) Object.assign(technician.workSettings, workSettings);
-    return clone(technician);
-  },
-
-  async updateStatus(id: string, status: AccountStatus): Promise<Technician> {
-    if (!env.useMocks) return unwrap(api.patch(`/admin/technicians/${id}/status`, { status }));
-    await delay();
-    const technician = findMock(id);
-    technician.status = status;
-    if (status !== 'active') technician.isAvailable = false;
-    return clone(technician);
-  },
-
-  async approve(id: string): Promise<Technician> {
-    if (!env.useMocks) return unwrap(api.post(`/admin/technicians/${id}/verification/approve`));
-    await delay();
-    return review(findMock(id), { status: 'verified', rejectionReason: undefined });
-  },
-
-  async reject(id: string, reason: string): Promise<Technician> {
-    if (!env.useMocks) return unwrap(api.post(`/admin/technicians/${id}/verification/reject`, { reason }));
-    await delay();
-    const technician = findMock(id);
-    technician.isAvailable = false;
-    return review(technician, { status: 'rejected', rejectionReason: reason });
-  },
-
-  /** Adds a technician; they still need verification before they can receive jobs. */
+  /** Adds a technician with the same profile fields the mobile application sends. */
   async create(input: TechnicianInput): Promise<Technician> {
-    if (!env.useMocks) return unwrap(api.post('/admin/technicians', input));
-    await delay();
-    if (mockDb.technicians.some((t) => t.phone === input.phone)) {
-      throw new ApiError('A technician with this phone number already exists.', 409);
-    }
-    const now = new Date().toISOString();
-    const technician: Technician = {
-      ...input,
-      id: `tec_${Date.now()}`,
-      status: 'active',
-      createdAt: now,
-      lastActiveAt: now,
-      rating: 0,
-      jobsCompleted: 0,
-      isAvailable: false,
-      verification: { status: 'not_submitted', certificateUrls: [] },
+    const payload = {
+      user: {
+        fullName: input.name,
+        phoneNumber: input.phone,
+        ...(input.email?.trim() ? { email: input.email.trim() } : {}),
+      },
+      profile: profilePayload(input, true),
     };
-    mockDb.technicians.unshift(technician);
-    return clone(technician);
+    return readLive(unwrap(api.post<BackendTechnician>('/admin/technicians', payload)));
   },
 
   /** Permanently removes a technician who has no open jobs; otherwise suspend them instead. */
   async remove(id: string): Promise<void> {
-    if (!env.useMocks) {
-      await unwrap(api.delete(`/admin/technicians/${id}`));
-      return;
-    }
-    await delay();
-    const technician = findMock(id);
-    const openJobs = mockDb.jobs.filter(
-      (j) => j.technician?.id === id && j.status !== 'COMPLETED' && j.status !== 'CANCELLED',
-    ).length;
-    if (openJobs > 0) {
-      throw new ApiError(
-        `${technician.name} has ${openJobs} open job${openJobs === 1 ? '' : 's'}. Reassign or finish them first, or suspend the account instead.`,
-        409,
-      );
-    }
-    mockDb.technicians = mockDb.technicians.filter((t) => t.id !== id);
+    await unwrap(api.delete(`/admin/technicians/${id}`));
   },
 };

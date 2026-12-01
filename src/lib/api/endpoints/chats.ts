@@ -374,11 +374,12 @@ export const chatsApi = {
   async list(
     query?: ConversationQuery,
     _userId?: string,
+    signal?: AbortSignal,
   ): Promise<Conversation[]> {
     void _userId;
     const queryParams = toQueryParams(query);
     const firstPage = await unwrap<RawNegotiationPage>(
-      api.get('/admin/conversations', { query: toQueryParams(query) }),
+      api.get('/admin/conversations', { query: queryParams, signal }),
     );
     const totalPages = firstPage.pagination?.totalPages ?? 1;
     const pageSize = firstPage.pagination?.limit;
@@ -391,6 +392,7 @@ export const chatsApi = {
               page: index + 2,
               limit: pageSize,
             },
+            signal,
           }),
         ),
       ),
@@ -402,10 +404,10 @@ export const chatsApi = {
     );
   },
 
-  async get(id: string, _userId?: string): Promise<Conversation> {
+  async get(id: string, _userId?: string, signal?: AbortSignal): Promise<Conversation> {
     void _userId;
     const negotiation = await unwrap(
-      api.get<RawNegotiation>(`/admin/conversations/${id}`),
+      api.get<RawNegotiation>(`/admin/conversations/${id}`, { signal }),
     );
     const room = await unwrap(
       api.get<RawChatRoom | null>(
@@ -433,7 +435,7 @@ export const chatsApi = {
     await unwrap(api.post(`/admin/chat/rooms/${id}/join`));
   },
 
-async leave(id: string, _userId?: string): Promise<void> {
+  async leave(id: string, _userId?: string): Promise<void> {
     void _userId;
     await unwrap(api.post(`/admin/chat/rooms/${id}/leave`));
   },

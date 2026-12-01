@@ -26,6 +26,7 @@ import type { ReactNode } from "react";
 import {
   useDashboardActivityStream,
   useDashboardAnalytics,
+  useDashboardSectionPrefetch,
 } from "@/hooks/useDashboard";
 import { useServices } from "@/hooks/useServices";
 import { formatRelative } from "@/lib/utils";
@@ -217,7 +218,7 @@ function groupBy<T extends { count: number }>(
 }
 
 function compareHint(overview: DashboardOverview | undefined, metric: string) {
-  const result = (overview as any)?.comparison?.metrics?.[metric];
+  const result = overview?.comparison?.metrics[metric];
   if (!result || result.changePercent === null) return undefined;
   const positive = result.changePercent >= 0;
   return (
@@ -609,7 +610,7 @@ function ParetoChart({
   const [hoveredIndex, setHoveredIndex] = useState<number | null>(null);
   const chartRows = rows
     .filter((row) => row.value > 0)
-    .sort((a: any, b: any) => b.value - a.value)
+    .sort((a, b) => b.value - a.value)
     .slice(0, 7);
   const total = chartRows.reduce((sum, row) => sum + row.value, 0);
   const max = Math.max(1, ...chartRows.map((row) => row.value));
@@ -840,7 +841,7 @@ function TrendChart({
             <div className="mb-3 flex flex-wrap gap-x-5 gap-y-2">
               {series.map((item, index) => (
                 <span
-                  key={`.`}
+                  key={`${item.domain}.${item.metric}`}
                   className="inline-flex items-center gap-2 text-xs text-slate-600"
                 >
                   <span
@@ -904,7 +905,7 @@ function TrendChart({
                     `${points[points.length - 1]?.[0] ?? right},${bottom}`,
                   ].join(" ");
                   return (
-                    <g key={`.`}>
+                    <g key={`${item.domain}.${item.metric}`}>
                       {area && (
                         <polygon
                           points={areaPoints}
@@ -1020,7 +1021,7 @@ function trendLabel(series: DashboardTrendSeries) {
     "catalog.categoriesCreated": "Categories",
     "catalog.servicesCreated": "Services",
   };
-  return labels[`.`] ?? ((series as any).metric ?? (series as any).label ?? '');
+  return labels[`${series.domain}.${series.metric}`] ?? series.metric;
 }
 
 function DataTable({
@@ -1029,18 +1030,33 @@ function DataTable({
   headers,
   rows,
   emptyText = "No data in this period.",
+  loading = false,
 }: {
   title: string;
   description: string;
   headers: string[];
   rows: Array<Array<string | number>>;
   emptyText?: string;
+  loading?: boolean;
 }) {
   return (
     <Card>
       <CardHeader title={title} description={description} />
       <div className="overflow-x-auto">
-        {rows.length ? (
+        {loading ? (
+          <div className="divide-y divide-slate-100" role="status" aria-label="Loading">
+            {Array.from({ length: 4 }, (_, rowIndex) => (
+              <div key={rowIndex} className="flex gap-4 px-5 py-3.5">
+                {headers.map((header) => (
+                  <span
+                    key={header}
+                    className="h-4 flex-1 animate-pulse rounded bg-slate-200"
+                  />
+                ))}
+              </div>
+            ))}
+          </div>
+        ) : rows.length ? (
           <table className="min-w-full divide-y divide-slate-200 text-sm">
             <thead className="bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500">
               <tr>
@@ -1106,7 +1122,7 @@ export function DashboardWorkspace() {
   });
 
   const queryState = useMemo(() => {
-    const result: any = { period, timezone: TIMEZONE, compare };
+    const result: DashboardQuery = { period, timezone: TIMEZONE, compare };
     let ready = true;
     if (period === "month") {
       result.month = month;
@@ -1134,14 +1150,22 @@ export function DashboardWorkspace() {
     }
     if (serviceCategoryId) result.serviceCategoryId = serviceCategoryId;
     for (const [key, value] of Object.entries(filters)) {
-      if (value) (result as any)[key] = value;
+      if (value) result[key as keyof typeof filters] = value;
     }
     return { query: result, ready };
   }, [compare, filters, from, month, period, serviceCategoryId, to, year]);
 
   const query = queryState.query;
+  const prefetchSection = useDashboardSectionPrefetch(query);
   const analytics = useDashboardAnalytics(query, queryState.ready, section);
-  const activityConnected = useDashboardActivityStream(query as any);
+  const refreshableQueries = [
+    analytics.overview,
+    analytics.trends,
+    analytics.breakdowns,
+    ...(section === "quality" ? [analytics.topTechnicians] : []),
+    ...(section === "operations" ? [analytics.activity] : []),
+  ];
+  const activityConnected = useDashboardActivityStream(query);
   const services = useServices();
   const overview = analytics.overview.data;
   const breakdowns = analytics.breakdowns.data;
@@ -1155,7 +1179,7 @@ export function DashboardWorkspace() {
       <Card>
         <ErrorState
           title="Could not load dashboard analytics"
-          message={(analytics.overview.error as any)?.message ?? 'Failed to load dashboard analytics'}
+          message={analytics.overview.error.message}
           onRetry={() => analytics.overview.refetch()}
         />
       </Card>
@@ -1171,28 +1195,28 @@ export function DashboardWorkspace() {
 
   const jobStatusRows = groupBy(
     breakdowns?.jobs.statusRequestTypePriority ?? [],
-    (row: any) =>
-      String(row?.status ?? '')
+    (row) =>
+      row.status
         .replaceAll("_", " ")
         .toLowerCase()
-        .replace(/^\w/, (letter: string) => letter.toUpperCase()),
+        .replace(/^\w/, (letter) => letter.toUpperCase()),
   );
   const paymentStatusRows = groupBy(breakdowns?.payments ?? [], (row) =>
-    String((row as any)?.status ?? '').replaceAll("_", " "),
+    row.status.replaceAll("_", " "),
   );
   const categoryJobRows = (breakdowns?.jobs.serviceCategories ?? [])
-    .filter((row: any) => Boolean(row?.serviceCategory))
-    .map((row: any) => ({
+    .filter((row) => row.serviceCategory)
+    .map((row) => ({
       label: row.serviceCategory!.name ?? "Unnamed service",
-      value: Number((row as any)?.count ?? 0),
+      value: row.count,
     }))
-    .sort((a: any, b: any) => b.value - a.value);
+    .sort((a, b) => b.value - a.value);
   const ratingRows = (breakdowns?.ratingsByItem ?? [])
-    .map((row: any) => ({
+    .map((row) => ({
       label: row.item,
       value: row.averageScore ?? 0,
     }))
-    .sort((a: any, b: any) => b.value - a.value);
+    .sort((a, b) => b.value - a.value);
   const jobCounts = (status: string) =>
     jobStatusRows.find((row) => row.label.toUpperCase() === status)?.value ?? 0;
 
@@ -1349,8 +1373,8 @@ export function DashboardWorkspace() {
 
   const trendSeries = trends?.series ?? [];
   const filteredTrend = (keys: string[]) =>
-    trendSeries.filter((item: any) =>
-      keys.includes(`.`),
+    trendSeries.filter((item) =>
+      keys.includes(`${item.domain}.${item.metric}`),
     );
   const trendLoading = analytics.trends.isPending;
   const breakdownLoading = analytics.breakdowns.isPending;
@@ -1383,8 +1407,8 @@ export function DashboardWorkspace() {
                 className="inline-flex items-center gap-1 font-medium text-brand-600 hover:text-brand-700"
                 onClick={() =>
                   void Promise.all(
-                    Object.values(analytics).map((queryResult) =>
-                      (queryResult as { refetch?: () => void }).refetch?.(),
+                    refreshableQueries.map((queryResult) =>
+                      queryResult.refetch(),
                     ),
                   )
                 }
@@ -1583,6 +1607,8 @@ export function DashboardWorkspace() {
             aria-selected={section === id}
             aria-controls={`dashboard-panel-${id}`}
             onClick={() => setSection(id)}
+            onMouseEnter={() => prefetchSection(id)}
+            onFocus={() => prefetchSection(id)}
             className={`inline-flex shrink-0 items-center gap-2 rounded-lg px-4 py-2.5 text-sm font-semibold transition-colors ${
               section === id
                 ? "bg-brand-600 text-white shadow-sm"
@@ -1599,7 +1625,7 @@ export function DashboardWorkspace() {
         <Card>
           <ErrorState
             title="Some dashboard data could not be loaded"
-            message={(queryError.error as any)?.message ?? 'Some dashboard data could not be loaded'}
+            message={queryError.error.message}
             onRetry={() => void queryError.refetch()}
           />
         </Card>
@@ -1646,7 +1672,7 @@ export function DashboardWorkspace() {
               key={metric.label}
               label={metric.label}
               value={metric.value}
-              hint={typeof metric.hint === 'string' ? metric.hint : undefined}
+              hint={metric.hint}
               icon={metric.icon}
               loading={analytics.overview.isPending}
               href={metric.href}
@@ -1691,10 +1717,11 @@ export function DashboardWorkspace() {
               title="Technician verification"
               description="Current technician profiles by verification status"
               rows={(breakdowns?.technicians.verificationStatus ?? []).map(
-                (row: any) => ({ label: displayEnum(
+                (row) => ({
+                  label: displayEnum(
                     String(row.verificationStatus ?? "Unknown"),
                   ),
-                  value: Number((row as any)?.count ?? 0),
+                  value: row.count,
                 }),
               )}
               loading={breakdownLoading}
@@ -1722,7 +1749,7 @@ export function DashboardWorkspace() {
                   {sumCounts(overview?.conversations ?? [])}
                 </p>
               </div>
-              {(overview?.conversations ?? []).map((row: any, idx: number) => {
+              {(overview?.conversations ?? []).map((row, idx) => {
                 const entry = row as Record<string, unknown>;
                 const label = String(entry.status ?? entry.label ?? entry.name ?? `Status ${idx + 1}`);
                 const count = Number(entry.count ?? 0);
@@ -1776,12 +1803,13 @@ export function DashboardWorkspace() {
                 description="Status and request-type counts"
                 headers={["Status", "Request type", "Jobs"]}
                 rows={(overview?.jobs.createdByStatusAndRequestType ?? []).map(
-                  (row: any) => [
-                    String((row as any)?.status ?? '').replaceAll("_", " "),
-                    (row as any)?.requestType,
-                    Number((row as any)?.count ?? 0),
+                  (row) => [
+                    row.status.replaceAll("_", " "),
+                    row.requestType,
+                    row.count,
                   ],
                 )}
+                loading={analytics.overview.isPending}
               />
             </div>
           </div>
@@ -1814,13 +1842,14 @@ export function DashboardWorkspace() {
               title="Payment status details"
               description="Payment counts and total booking amount by status"
               headers={["Status", "Request type", "Payments", "Amount"]}
-              rows={(breakdowns?.payments ?? []).map((row: any) => [
-                String((row as any)?.status ?? '').replaceAll("_", " "),
-                (row as any)?.requestType,
-                Number((row as any)?.count ?? 0),
-                money(Number((row as any)?.amount ?? 0)),
+              rows={(breakdowns?.payments ?? []).map((row) => [
+                row.status.replaceAll("_", " "),
+                row.requestType,
+                row.count,
+                money(row.amount),
               ])}
               emptyText="No payments were recorded in this period."
+              loading={breakdownLoading}
             />
           </div>
         )}
@@ -1850,10 +1879,11 @@ export function DashboardWorkspace() {
                 title="Technician verification"
                 description="Current technician profiles by verification state"
                 rows={(breakdowns?.technicians.verificationStatus ?? []).map(
-                  (row: any) => ({ label: displayEnum(
+                  (row) => ({
+                    label: displayEnum(
                       String(row.verificationStatus ?? "Unknown"),
                     ),
-                    value: Number((row as any)?.count ?? 0),
+                    value: row.count,
                   }),
                 )}
                 loading={breakdownLoading}
@@ -1862,17 +1892,14 @@ export function DashboardWorkspace() {
                 title="Top technicians"
                 description="Ranked by completed jobs and average rating"
                 headers={["Rank", "Technician", "Completed jobs", "Rating"]}
-                rows={topTechnicians.map((technician: any) => [
-                  (technician as any)?.rank,
+                rows={topTechnicians.map((technician) => [
+                  technician.rank,
                   technician.fullName,
                   technician.completedJobs,
-                  Number((technician as any)?.averageRating ?? (technician as any)?.rating ?? 0).toFixed(2) ?? "—",
+                  technician.averageRating?.toFixed(2) ?? "—",
                 ])}
-                emptyText={
-                  analytics.topTechnicians.isPending
-                    ? "Loading technician rankings…"
-                    : "No completed jobs in this period."
-                }
+                emptyText="No completed jobs in this period."
+                loading={analytics.topTechnicians.isPending}
               />
             </div>
             <DataTable
@@ -1881,8 +1908,9 @@ export function DashboardWorkspace() {
               headers={["Category", "New services"]}
               rows={groupBy(
                 breakdowns?.catalog.servicesByCategoryAndStatus ?? [],
-                ((row: any) => row?.category?.name ?? 'Uncategorized'),
-              ).map((row: any) => [row.label, row.value])}
+                (row) => row.category.name ?? "Uncategorized",
+              ).map((row) => [row.label, row.value])}
+              loading={breakdownLoading}
             />
           </div>
         )}
@@ -1901,7 +1929,7 @@ export function DashboardWorkspace() {
                 title="Cancellation requests"
                 description="Requests grouped by review state"
                 rows={groupBy(overview?.cancellationRequests ?? [], (row) =>
-                  String((row as any)?.status ?? '').replaceAll("_", " "),
+                  row.status.replaceAll("_", " "),
                 )}
                 loading={analytics.overview.isPending}
               />
@@ -1921,7 +1949,7 @@ export function DashboardWorkspace() {
               />
               <div className="divide-y divide-slate-100">
                 {(analytics.activity.data?.data ?? []).length ? (
-                  (analytics.activity.data?.data ?? []).map((event: any) => (
+                  analytics.activity.data!.data.map((event) => (
                     <div
                       key={event.id}
                       className="flex items-start gap-3 px-6 py-3"
@@ -1964,6 +1992,7 @@ export function DashboardWorkspace() {
                   sumCounts(overview?.technicianDocuments ?? []),
                 ],
               ]}
+              loading={analytics.overview.isPending}
             />
             <div className="grid gap-6 xl:grid-cols-2">
               <VerificationQueue />

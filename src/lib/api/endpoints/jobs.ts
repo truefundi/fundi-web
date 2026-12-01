@@ -1,23 +1,20 @@
-import { env } from '@/config/env';
-import { clone, delay, mockDb, MockNotFoundError } from '@/mocks/mock-db';
-import type { JobQuery, JobStats, PaginatedResponse } from '@/types/api';
-import { canDelete } from '@/lib/jobs';
+import { DEFAULT_PAGE_SIZE } from '@/config/pagination';
+import type { AdminPage, JobQuery, JobStats, PaginatedResponse } from '@/types/api';
 import {
-  JOB_GROUPS,
-  JOB_STATUS_LABEL,
-  jobGroup,
+  mapBackendJob,
+  mapBackendJobListItem,
+  type BackendJobListItem,
+} from '@/lib/api/adapters/jobs';
+import {
   type Job,
+  type JobListItem,
   type JobEditInput,
   type JobInput,
   type JobParty,
-  type JobStatus,
   type Rating,
   type Urgency,
 } from '@/types/job';
-import type { Service } from '@/types/service';
-import { mapBackendJob } from '../adapters/jobs';
 import { api, ApiError, unwrap } from '../client';
-import { DEFAULT_PAGE_SIZE } from '../mock-utils';
 
 type JobCoordinates = {
   latitude: number;
@@ -28,7 +25,7 @@ type JobCreateExtras = JobCoordinates & {
   offeredAmount?: number;
 };
 
-type BackendJobInput = JobInput & JobCreateExtras & { paymentId?: string; otherServiceName?: string; phoneVerificationId?: string; requestType?: string };
+type BackendJobInput = JobInput & JobCreateExtras;
 
 export interface MatchingTechnicianPreview {
   technicianId: string;
@@ -79,81 +76,78 @@ function validateOptionalAmount(offeredAmount?: number): void {
   }
 }
 
-function matchesSearch(job: Job, search?: string): boolean {
-  const term = search?.trim().toLowerCase();
-  if (!term) return true;
-  return [job.reference, job.problem, job.customer.name, job.technician?.name ?? '', job.location].some((value) =>
-    value.toLowerCase().includes(term),
-  );
-}
-
-/** Records a status change the way the backend would: new status, timestamp and timeline event. */
-function transition(job: Job, status: JobStatus, text: string): Job {
-  const at = new Date().toISOString();
-  job.status = status;
-  job.updatedAt = at;
-  job.events.push({ id: `evt_${job.id}_${job.events.length + 1}`, status, title: JOB_STATUS_LABEL[status], text, at });
-  return clone(job);
-}
-
-function findMock(id: string): Job {
-  const job = mockDb.jobs.find((j) => j.id === id);
-  if (!job) throw new MockNotFoundError('Job', id);
-  return job;
-}
-
-function backendPriority(urgency?: Urgency): 'LOW' | 'NORMAL' | 'HIGH' | 'URGENT' {
-  if (urgency === 'Emergency') return 'URGENT';
-  return 'NORMAL';
-}
-
 async function resolveServiceTarget(
-  serviceName?: string,
+  serviceName: string,
   otherServiceName?: string,
+  signal?: AbortSignal,
 ): Promise<{ serviceCategoryId?: string; otherServiceName?: string }> {
-  const services = await unwrap<Service[]>(api.get('/admin/services'));
-  const targetName = (otherServiceName?.trim() || serviceName?.trim() || '').toLowerCase();
-  const matched = services.find((s) => s.name.trim().toLowerCase() === targetName);
-  return {
-    serviceCategoryId: matched?.id,
-    ...(otherServiceName?.trim() ? { otherServiceName: otherServiceName.trim() } : {}),
-  };
+  const custom = otherServiceName?.trim();
+  if (custom) {
+    return { otherServiceName: custom };
+  }
+
+  const response = await unwrap<Array<{ id: string; name: string }>>(
+    api.get('/catalog/admin/services', { signal }),
+  );
+
+  const selectedService = response.find(
+    (service) =>
+      service.name.trim().toLowerCase() === serviceName.trim().toLowerCase(),
+  );
+
+  if (!selectedService) {
+    throw new ApiError(`Service "${serviceName}" was not found.`, 400);
+  }
+
+  return { serviceCategoryId: selectedService.id };
+}
+
+function backendPriority(urgency: Urgency): 'LOW' | 'NORMAL' | 'HIGH' | 'URGENT' {
+  return urgency;
 }
 
 export const jobsApi = {
-  async list(query: JobQuery = {}): Promise<PaginatedResponse<Job>> {
-    if (!env.useMocks) return unwrap(api.get('/admin/jobs', { query: { ...query } }));
-    await delay();
-    const { page = 1, pageSize = DEFAULT_PAGE_SIZE } = query;
-    const items = mockDb.jobs
-      .filter(
-        (job) =>
-          matchesSearch(job, query.search) &&
-          (!query.group || jobGroup(job.status) === query.group) &&
-          (!query.service || job.service === query.service) &&
-          (!query.urgency || job.urgency === query.urgency),
-      )
-      .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
-    const start = (page - 1) * pageSize;
-    return clone({ items: items.slice(start, start + pageSize), total: items.length, page, pageSize });
+  async list(
+    query: JobQuery = {},
+    signal?: AbortSignal,
+  ): Promise<PaginatedResponse<JobListItem>> {
+    const { pageSize, search, ...filters } = query;
+    const response = await unwrap(
+      api.get<AdminPage<BackendJobListItem>>('/admin/jobs', {
+        query: {
+          ...filters,
+          search: search?.trim() || undefined,
+          page: query.page ?? 1,
+          limit: pageSize ?? DEFAULT_PAGE_SIZE,
+        },
+        signal,
+      }),
+    );
+    return {
+      items: response.data.map(mapBackendJobListItem),
+      total: response.pagination.total,
+      page: response.pagination.page,
+      pageSize: response.pagination.limit,
+      totalPages: response.pagination.totalPages,
+    };
   },
 
-  async get(id: string): Promise<Job> {
-    if (!env.useMocks) return unwrap(api.get(`/admin/jobs/${id}`));
-    await delay();
-    return clone(findMock(id));
+  // The paginated contract omits ratings. Keep the existing ratings screen on
+  // the legacy representation until a global rating-list endpoint is available.
+  async rated(signal?: AbortSignal): Promise<Job[]> {
+    const rows = await unwrap(
+      api.get<Parameters<typeof mapBackendJob>[0][]>('/admin/jobs', { signal }),
+    );
+    return rows.map(mapBackendJob).filter((job) => job.rating);
   },
 
-  async stats(): Promise<JobStats> {
-    if (!env.useMocks) return unwrap(api.get('/admin/jobs/stats'));
-    await delay();
-    const byStatus: JobStats['byStatus'] = {};
-    const byGroup = Object.fromEntries(JOB_GROUPS.map((g) => [g, 0])) as JobStats['byGroup'];
-    for (const job of mockDb.jobs) {
-      byStatus[job.status] = (byStatus[job.status] ?? 0) + 1;
-      byGroup[jobGroup(job.status)] += 1;
-    }
-    return { total: mockDb.jobs.length, byStatus, byGroup };
+  async get(id: string, signal?: AbortSignal): Promise<Job> {
+    const response = await unwrap(api.get(`/admin/jobs/${id}`, { signal }));
+    return mapBackendJob(response as Parameters<typeof mapBackendJob>[0]);
+  },
+
+  async stats(signal?: AbortSignal): Promise<JobStats> {
+    return unwrap(api.get('/admin/jobs/summary', { signal }));
   },
 
   async matchingTechnicians(
@@ -185,7 +179,7 @@ export const jobsApi = {
     return mapBackendJob(response as Parameters<typeof mapBackendJob>[0]);
   },
 
-  async updateWorkStatus(
+async updateWorkStatus(
     id: string,
     workStatus: TechnicianWorkStatus,
     reason?: string,
@@ -201,29 +195,23 @@ export const jobsApi = {
   },
 
   async cancel(id: string, reason: string): Promise<Job> {
-    if (!env.useMocks) return unwrap(api.post(`/admin/jobs/${id}/cancel`, { reason }));
-    await delay();
-    const job = findMock(id);
-    job.cancellationReason = reason;
-    return transition(job, 'CANCELLED', `Cancelled by Fundi admin: ${reason}`);
+    const response = await unwrap(
+      api.post(`/admin/jobs/${id}/cancel`, { reason }),
+    );
+
+    return mapBackendJob(response as Parameters<typeof mapBackendJob>[0]);
   },
 
   async reassign(id: string, technician: JobParty): Promise<Job> {
-    if (!env.useMocks) return unwrap(api.post(`/admin/jobs/${id}/reassign`, { technicianId: technician.id }));
-    await delay();
-    const job = findMock(id);
-    const previous = job.technician?.name;
-    job.technician = technician;
-    return transition(
-      job,
-      'MATCHING',
-      previous
-        ? `Customer is negotiating with ${technician.name} instead of ${previous}.`
-        : `Customer can now negotiate with ${technician.name}.`,
+    const response = await unwrap(
+      api.post(`/admin/jobs/${id}/reassign`, {
+        technicianId: technician.id,
+      }),
     );
+
+    return mapBackendJob(response as Parameters<typeof mapBackendJob>[0]);
   },
 
-  /** Creates a request on behalf of a customer; the visit fee comes from the service settings. */
   async create(input: JobInput): Promise<Job> {
     const jobInput = input as BackendJobInput;
 
@@ -274,36 +262,13 @@ export const jobsApi = {
       priority: backendPriority(jobInput.urgency),
     };
 
-    if (!env.useMocks) {
-      const response = await unwrap(api.post('/admin/jobs', payload));
-      return mapBackendJob(response as Parameters<typeof mapBackendJob>[0]);
-    }
+    const response = await unwrap(
+      api.post('/admin/jobs', payload),
+    );
 
-    await delay();
-    const customer = mockDb.customers.find((c) => c.id === jobInput.customerId);
-    const createdJob = {
-      id: `job_${Date.now()}`,
-      reference: `FND-${Math.floor(1000 + Math.random() * 9000)}`,
-      service: jobInput.service,
-      problem: payload.description,
-      location: payload.locationAddress,
-      urgency: jobInput.urgency,
-      status: 'MATCHING' as JobStatus,
-      customer: {
-        id: jobInput.customerId,
-        name: customer?.name ?? 'Customer',
-        phone: customer?.phone ?? '',
-      },
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
-      events: [],
-    } as unknown as Job;
-
-    mockDb.jobs.unshift(createdJob);
-    return clone(createdJob);
+    return mapBackendJob(response as Parameters<typeof mapBackendJob>[0]);
   },
 
-  /** Edits the details of a job that has not been paid for yet, and logs the change. */
   async update(id: string, input: JobEditInput): Promise<Job> {
     const edit = input as JobEditInput & Partial<JobCreateExtras>;
 
@@ -317,7 +282,7 @@ export const jobsApi = {
 
     const serviceTarget = await resolveServiceTarget(
       edit.service,
-      (edit as any).otherServiceName,
+      edit.otherServiceName,
     );
 
     const payload = {
@@ -329,7 +294,7 @@ export const jobsApi = {
       ...(edit.offeredAmount !== undefined
         ? { offeredAmount: edit.offeredAmount }
         : {}),
-      ...((edit as any).requestType ? { requestType: (edit as any).requestType } : {}),
+      ...(edit.requestType ? { requestType: edit.requestType } : {}),
       priority: backendPriority(edit.urgency),
     };
 
@@ -340,29 +305,15 @@ export const jobsApi = {
     return mapBackendJob(response as Parameters<typeof mapBackendJob>[0]);
   },
 
-  /** Removes a mistaken or duplicate job; jobs with payments must be cancelled instead. */
   async rate(jobId: string, rating: Rating): Promise<Job> {
-    if (!env.useMocks) return unwrap(api.post(`/admin/jobs/${jobId}/rating`, rating));
-    await delay();
-    const job = findMock(jobId);
-    const overall = Number(
-      (((rating.quality ?? 0) + (rating.professionalism ?? 0) + (rating.arrival ?? 0) + (rating.communication ?? 0) + (rating.value ?? 0)) / 5).toFixed(1),
+    const response = await unwrap(
+      api.post(`/admin/jobs/${jobId}/rating`, {
+        ...rating,
+        overall: Math.round(rating.overall),
+      }),
     );
-    const nextRating = {
-      ...rating,
-      comment: rating.comment.trim(),
-      overall,
-    };
-    job.rating = nextRating;
-    job.updatedAt = new Date().toISOString();
-    job.events.push({
-      id: `evt_${job.id}_${job.events.length + 1}`,
-      status: job.status,
-      title: 'Customer rating',
-      text: `${job.customer.name} rated ${job.technician?.name ?? 'the technician'} ${overall}/5 and left a comment.`,
-      at: job.updatedAt,
-    });
-    return clone(job);
+
+    return mapBackendJob(response as Parameters<typeof mapBackendJob>[0]);
   },
 
   async confirmCompletion(id: string): Promise<Job> {
@@ -373,24 +324,6 @@ export const jobsApi = {
   },
 
   async remove(id: string): Promise<void> {
-    if (!env.useMocks) {
-      await unwrap(api.delete(`/admin/jobs/${id}`));
-      return;
-    }
-    await delay();
-    const job = findMock(id);
-    if (!canDelete(job)) {
-      throw new ApiError('Jobs with payments cannot be deleted. Cancel the job instead to keep its record.', 409);
-    }
-    mockDb.jobs = mockDb.jobs.filter((j) => j.id !== id);
+    await unwrap(api.delete(`/admin/jobs/${id}`));
   },
 };
-
-function findService(name: string): Service {
-  const service = mockDb.services.find((s) => s.name === name);
-  if (!service) throw new ApiError(`The service "${name}" does not exist.`, 400);
-  return service;
-}
-
-const feeFor = (service: Service, urgency: Urgency) =>
-  urgency === 'Emergency' ? service.emergencyVisitFee : service.visitFee;

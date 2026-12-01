@@ -1,103 +1,246 @@
-export type DashboardPeriod = '7d' | '14d' | '30d' | '90d' | 'today' | 'week' | 'month' | string;
+export type DashboardPeriod =
+  | "today"
+  | "last7days"
+  | "currentMonth"
+  | "month"
+  | "currentYear"
+  | "year"
+  | "custom";
 
-export interface DashboardQuery {
+export type DashboardInterval = "hour" | "day" | "week" | "month";
+
+export interface DashboardQuery extends Record<
+  string,
+  string | number | boolean | undefined | null
+> {
   period?: DashboardPeriod;
+  timezone?: string;
+  month?: string;
+  year?: number;
   from?: string;
   to?: string;
-  section?: string;
+  compare?: boolean;
   serviceCategoryId?: string;
+  customerId?: string;
+  technicianId?: string;
+  requestType?: string;
+  jobStatus?: string;
+  userRole?: string;
+  userStatus?: string;
+  technicianVerificationStatus?: string;
+  technicianAvailability?: string;
+  paymentStatus?: string;
+  chatMessageType?: string;
 }
 
-export interface TrendPoint {
+export interface DashboardRange {
+  period: DashboardPeriod;
+  from: string;
+  to: string;
+  toExclusive: boolean;
+  timezone: string;
+}
+
+export interface DashboardCount {
+  count: number;
+  [dimension: string]: string | boolean | number;
+}
+
+export interface DashboardOverview {
+  range: DashboardRange;
+  generatedAt: string;
+  filters: Record<string, string | null>;
+  comparison?: {
+    period: DashboardRange;
+    metrics: Record<
+      string,
+      {
+        current: number | null;
+        previous: number | null;
+        change: number | null;
+        changePercent: number | null;
+      }
+    >;
+  };
+  users: {
+    newAccounts: number;
+    byRoleAndStatus: DashboardCount[];
+    phonesVerifiedInPeriod: number;
+    currentlyPhoneVerified: number;
+    passkeysRegisteredInPeriod: number;
+    accountsWithPasskeys: number;
+  };
+  technicians: {
+    newProfiles: number;
+    currentByVerificationStatus: DashboardCount[];
+    currentByAvailability: DashboardCount[];
+  };
+  jobs: {
+    created: number;
+    completedInPeriod: number;
+    createdByStatusAndRequestType: Array<{
+      status: string;
+      requestType: string;
+      count: number;
+    }>;
+  };
+  payments: {
+    count: number;
+    bookingAmount: number;
+    byStatusAndRequestType: Array<{
+      status: string;
+      requestType: string;
+      count: number;
+      amount: number;
+    }>;
+  };
+  disputes: {
+    opened: number;
+    currentlyUnresolved: number;
+  };
+  chat: {
+    messages: number;
+    roomsCreated: number;
+  };
+  ratings: {
+    count: number;
+    responseCount: number;
+    averageScore: number | null;
+  };
+  broadcasts: {
+    sent: number;
+    recipients: number;
+    smsSent: number;
+    smsFailed: number;
+    inAppSent: number;
+  };
+  notificationsCreated: number;
+  conversations: DashboardCount[];
+  technicianDocuments: DashboardCount[];
+  cancellationRequests: Array<{
+    status: string;
+    requester: string;
+    count: number;
+  }>;
+  jobOffers: DashboardCount[];
+  advertisements: {
+    lifetimeCount: number;
+    lifetimeImpressions: number;
+    lifetimeClicks: number;
+    clickThroughRate: number | null;
+    note: string;
+  };
+  catalog: {
+    newCategories: DashboardCount[];
+    newServices: DashboardCount[];
+    currentCategories: DashboardCount[];
+    currentServices: DashboardCount[];
+  };
+  auditEvents: number;
+}
+
+export interface DashboardTrendPoint {
   bucket: string;
-  value?: number | null;
+  value: number | null;
 }
 
-export interface TrendSeriesItem {
-  key?: string;
-  label?: string;
-  name?: string;
-  data: TrendPoint[];
+export interface DashboardTrendSeries {
+  domain: string;
+  metric: string;
+  data: DashboardTrendPoint[];
 }
 
-export type DashboardTrendSeries = TrendSeriesItem;
-
-export interface StatusBreakdownRow {
-  status: string;
-  count: number;
+export interface DashboardTrends {
+  range: DashboardRange;
+  interval: DashboardInterval;
+  series: DashboardTrendSeries[];
 }
 
-export interface CategoryBreakdownRow {
-  serviceCategory?: string;
-  category?: { id?: string; name?: string | null } | null;
-  count: number;
-  revenue?: number;
+export interface DashboardCategory {
+  id: string;
+  name: string | null;
+  description?: string | null;
 }
 
-export interface TopTechnicianRow {
-  id?: string;
-  name?: string;
-  fullName?: string;
-  jobsCompleted?: number;
-  completedJobs?: number;
-  rating?: number | null;
-}
-
-export interface ActivityEventItem {
-  id?: string;
-  title?: string;
-  message?: string;
-  description?: string;
-  timestamp?: string;
-  createdAt?: string;
-  type?: string;
-}
-
-export interface DashboardMetricCard {
-  key?: string;
-  label: string;
-  value: string | number;
-  hint?: string | null;
-  delta?: number | string | null;
-}
-
-export interface DashboardOverviewData {
-  metrics?: DashboardMetricCard[];
-  kpis?: DashboardMetricCard[];
-  conversations?: Array<{
-    id?: string;
-    customerName?: string;
-    technicianName?: string;
-    status?: string;
-    service?: string;
-    lastMessageAt?: string;
+export interface DashboardBreakdowns {
+  range: DashboardRange;
+  catalog: {
+    categoriesByStatus: Array<{ isActive: boolean; count: number }>;
+    servicesByCategoryAndStatus: Array<{
+      category: DashboardCategory;
+      isActive: boolean;
+      count: number;
+    }>;
+  };
+  jobs: {
+    statusRequestTypePriority: Array<{
+      status: string;
+      requestType: string;
+      priority: string;
+      count: number;
+    }>;
+    serviceCategories: Array<{
+      serviceCategory:
+        | (DashboardCategory & {
+            category: { id: string; name: string };
+          })
+        | null;
+      count: number;
+    }>;
+  };
+  payments: Array<{
+    status: string;
+    requestType: string;
+    count: number;
+    amount: number;
   }>;
-  recentActivity?: ActivityEventItem[];
-}
-
-export type DashboardOverview = DashboardOverviewData;
-
-export interface DashboardBreakdownsData {
-  byStatus?: StatusBreakdownRow[];
-  byCategory?: CategoryBreakdownRow[];
-  byServiceCategory?: CategoryBreakdownRow[];
-  payments?: Array<{
-    id?: string;
-    reference?: string;
-    amount?: number;
-    status?: string;
-    method?: string;
-    createdAt?: string;
+  ratingsByItem: Array<{
+    item: string;
+    averageScore: number | null;
+    responseCount: number;
   }>;
-  topTechnicians?: TopTechnicianRow[];
+  technicians: {
+    verificationStatus: DashboardCount[];
+    availabilityStatus: DashboardCount[];
+  };
+  [section: string]: unknown;
 }
 
-export interface DashboardAnalyticsResponse {
-  trends?: TrendSeriesItem[];
-  series?: TrendSeriesItem[];
-  breakdowns?: DashboardBreakdownsData;
-  topTechnicians?: TopTechnicianRow[];
-  activity?: {
-    data?: ActivityEventItem[];
+export interface DashboardTopTechnician {
+  rank: number;
+  technicianId: string;
+  fullName: string;
+  verificationStatus: string;
+  availabilityStatus: string;
+  completedJobs: number;
+  ratingCount: number;
+  averageRating: number | null;
+}
+
+export interface DashboardTopTechnicians {
+  range: DashboardRange;
+  data: DashboardTopTechnician[];
+}
+
+export interface DashboardActivity {
+  id: string;
+  entityType: string;
+  entityId: string;
+  action: string;
+  fromStatus: string | null;
+  toStatus: string | null;
+  actor: { id: string; fullName: string; role: string } | null;
+  metadata: unknown;
+  createdAt: string;
+}
+
+export interface DashboardActivityPage {
+  range: DashboardRange;
+  data: DashboardActivity[];
+  pagination: {
+    limit: number;
+    offset: number;
+    total: number;
+    hasMore: boolean;
   };
 }

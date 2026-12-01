@@ -1,22 +1,59 @@
-import { env } from '@/config/env';
-import { delay, mockDb } from '@/mocks/mock-db';
-import type { JobSummary } from '@/types/api';
-import { api, unwrap } from '../client';
+import type { JobPipeline } from "@/types/api";
+import type {
+  DashboardActivityPage,
+  DashboardBreakdowns,
+  DashboardOverview,
+  DashboardQuery,
+  DashboardTopTechnicians,
+  DashboardTrends,
+} from "@/types/dashboard";
+import { api, unwrap } from "../client";
 
 export const dashboardApi = {
-  /**
-   * Active, completed and disputed job counts, from GET /admin/jobs/summary when the
-   * backend is connected. A field may be `null` if the backend cannot provide it yet;
-   * the dashboard then shows a placeholder for it.
-   */
-  async jobSummary(): Promise<JobSummary> {
-    if (!env.useMocks) return unwrap(api.get('/admin/jobs/summary'));
-    await delay();
-    const count = (test: (status: string) => boolean) => mockDb.jobs.filter((j) => test(j.status)).length;
+  privateRange(query: DashboardQuery) {
+    const now = new Date();
     return {
-      active: count((s) => s !== 'COMPLETED' && s !== 'CANCELLED' && s !== 'DISPUTED'),
-      completed: count((s) => s === 'COMPLETED'),
-      openDisputes: mockDb.jobs.filter((j) => j.dispute && !j.dispute.resolution).length,
-    };
+      period: query.period ?? "currentMonth",
+      from: now.toISOString(),
+      to: now.toISOString(),
+      toExclusive: true,
+      timezone: query.timezone ?? "UTC",
+    } as const;
+  },
+
+  async overview(
+    query: DashboardQuery,
+    signal?: AbortSignal,
+  ): Promise<DashboardOverview> {
+    return unwrap(api.get("/admin/dashboard/overview", { query, signal }));
+  },
+
+  async jobPipeline(signal?: AbortSignal): Promise<JobPipeline> {
+    return unwrap(api.get("/admin/jobs/pipeline", { signal }));
+  },
+
+  trends(query: DashboardQuery, signal?: AbortSignal): Promise<DashboardTrends> {
+    return unwrap(api.get("/admin/dashboard/trends", { query, signal }));
+  },
+
+  breakdowns(
+    query: DashboardQuery,
+    signal?: AbortSignal,
+  ): Promise<DashboardBreakdowns> {
+    return unwrap(api.get("/admin/dashboard/breakdowns", { query, signal }));
+  },
+
+  topTechnicians(
+    query: DashboardQuery,
+    signal?: AbortSignal,
+  ): Promise<DashboardTopTechnicians> {
+    return unwrap(api.get("/admin/dashboard/top-technicians", { query, signal }));
+  },
+
+  activity(
+    query: DashboardQuery & { limit?: number },
+    signal?: AbortSignal,
+  ): Promise<DashboardActivityPage> {
+    return unwrap(api.get("/admin/dashboard/activity", { query, signal }));
   },
 };

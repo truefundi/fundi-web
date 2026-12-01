@@ -30,98 +30,50 @@ export const JOB_PRIORITY_LABEL: Record<JobPriority, string> = {
  * Job lifecycle, kept in sync with the backend
  */
 export type JobStatus =
-  | 'REQUESTED'
-  | 'MATCHING'
-  | 'OFFERED'
-  | 'ACCEPTED'
-  | 'VISIT_PAID'
-  | 'EN_ROUTE'
-  | 'ARRIVED'
-  | 'DIAGNOSING'
-  | 'DIAGNOSIS_COMPLETE'
-  | 'QUOTE_PENDING'
-  | 'QUOTE_APPROVED'
-  | 'REPAIR_IN_PROGRESS'
-  | 'ADDITIONAL_APPROVAL_REQUIRED'
-  | 'REPAIR_COMPLETED'
-  | 'PAYMENT_PENDING'
-  | 'PAYMENT_REPORTED'
+  | 'OPEN'
+  | 'ASSIGNED'
+  | 'PAUSED'
   | 'COMPLETED'
-  | 'CANCELLED'
-  | 'DISPUTED';
+  | 'FAILED'
+  | 'CANCELLED';
 
-/** The order a job normally moves through (exception states excluded). */
+/** The order a job normally moves through. */
 export const JOB_FLOW: JobStatus[] = [
-  'REQUESTED',
-  'MATCHING',
-  'OFFERED',
-  'ACCEPTED',
-  'VISIT_PAID',
-  'EN_ROUTE',
-  'ARRIVED',
-  'DIAGNOSING',
-  'DIAGNOSIS_COMPLETE',
-  'QUOTE_PENDING',
-  'QUOTE_APPROVED',
-  'REPAIR_IN_PROGRESS',
-  'ADDITIONAL_APPROVAL_REQUIRED',
-  'REPAIR_COMPLETED',
-  'PAYMENT_PENDING',
-  'PAYMENT_REPORTED',
+  'OPEN',
+  'ASSIGNED',
   'COMPLETED',
 ];
 
-/** Same wording as the mobile app, so admins and customers describe a job the same way. */
 export const JOB_STATUS_LABEL: Record<JobStatus, string> = {
-  REQUESTED: 'Request sent',
-  MATCHING: 'Customer negotiating',
-  OFFERED: 'Offer sent',
-  ACCEPTED: 'Visit fee due',
-  VISIT_PAID: 'Visit fee paid',
-  EN_ROUTE: 'On the way',
-  ARRIVED: 'Technician arrived',
-  DIAGNOSING: 'Diagnosing',
-  DIAGNOSIS_COMPLETE: 'Diagnosis complete',
-  QUOTE_PENDING: 'Quote awaiting approval',
-  QUOTE_APPROVED: 'Quote approved',
-  REPAIR_IN_PROGRESS: 'Repair in progress',
-  ADDITIONAL_APPROVAL_REQUIRED: 'Extra work needs approval',
-  REPAIR_COMPLETED: 'Repair completed',
-  PAYMENT_PENDING: 'Payment pending',
-  PAYMENT_REPORTED: 'Payment recorded',
+  OPEN: 'Open',
+  ASSIGNED: 'Assigned',
+  PAUSED: 'Paused',
   COMPLETED: 'Completed',
+  FAILED: 'Failed',
   CANCELLED: 'Cancelled',
-  DISPUTED: 'Disputed',
 };
 
 export type StatusTone = 'progress' | 'action' | 'success' | 'danger';
 
 export const JOB_STATUS_TONE: Record<JobStatus, StatusTone> = {
-  REQUESTED: 'progress',
-  MATCHING: 'progress',
-  OFFERED: 'action',
-  ACCEPTED: 'action',
-  VISIT_PAID: 'progress',
-  EN_ROUTE: 'progress',
-  ARRIVED: 'progress',
-  DIAGNOSING: 'progress',
-  DIAGNOSIS_COMPLETE: 'progress',
-  QUOTE_PENDING: 'action',
-  QUOTE_APPROVED: 'progress',
-  REPAIR_IN_PROGRESS: 'progress',
-  ADDITIONAL_APPROVAL_REQUIRED: 'action',
-  REPAIR_COMPLETED: 'progress',
-  PAYMENT_PENDING: 'action',
-  PAYMENT_REPORTED: 'progress',
+  OPEN: 'progress',
+  ASSIGNED: 'action',
+  PAUSED: 'action',
   COMPLETED: 'success',
+  FAILED: 'danger',
   CANCELLED: 'danger',
-  DISPUTED: 'danger',
 };
 
 /** Groups for the admin's job list tabs. */
 export type JobGroup = 'matching' | 'in_progress' | 'completed' | 'cancelled' | 'disputed';
 
-export const JOB_GROUPS: JobGroup[] = ['matching', 'in_progress', 'completed', 'cancelled', 'disputed'];
+export const JOB_GROUPS: JobGroup[] = [
+  'matching',
+  'in_progress',
+  'completed',
+  'cancelled',
+  'disputed',
+];
 
 export const JOB_GROUP_LABEL: Record<JobGroup, string> = {
   matching: 'Matching',
@@ -131,17 +83,20 @@ export const JOB_GROUP_LABEL: Record<JobGroup, string> = {
   disputed: 'Disputed',
 };
 
-export function jobGroup(status: JobStatus): JobGroup {
-  if (status === 'REQUESTED' || status === 'MATCHING' || status === 'OFFERED') return 'matching';
+export function jobGroup(jobOrStatus: Job | Pick<Job, 'status' | 'dispute'> | JobStatus): JobGroup {
+  const status = typeof jobOrStatus === 'string' ? jobOrStatus : jobOrStatus.status;
+  const dispute = typeof jobOrStatus === 'string' ? undefined : jobOrStatus.dispute;
+
+  if (dispute && !dispute.resolution) return 'disputed';
+  if (status === 'OPEN') return 'matching';
   if (status === 'COMPLETED') return 'completed';
-  if (status === 'CANCELLED') return 'cancelled';
-  if (status === 'DISPUTED') return 'disputed';
+  if (status === 'CANCELLED' || status === 'FAILED') return 'cancelled';
   return 'in_progress';
 }
 
-export type Urgency = 'Emergency' | 'Today' | 'Schedule';
+export type Urgency = JobPriority;
 
-export const URGENCIES: Urgency[] = ['Emergency', 'Today', 'Schedule'];
+export const URGENCIES: Urgency[] = ['LOW', 'NORMAL', 'HIGH', 'URGENT'];
 
 export type SettlementMethod = 'Fundi' | 'Cash' | 'Mobile Money' | 'Other';
 
@@ -206,8 +161,15 @@ export type JobRequestParty = 'customer' | 'technician';
 /** What the admin fills in to create a job. */
 export interface JobInput {
   customerId: string;
+  paymentId?: string;
+  phoneVerificationId?: string;
+  latitude?: number;
+  longitude?: number;
+  offeredAmount?: number;
   partyType?: JobRequestParty;
+  requestType?: JobRequestType;
   service: string;
+  otherServiceName?: string;
   problem: string;
   urgency: Urgency;
   location: string;
@@ -267,6 +229,9 @@ export interface Job {
   createdAt: string;
   /** When the job last changed status. */
   updatedAt: string;
+  latitude?: number;
+  longitude?: number;
+  offeredAmount?: number;
   visitFee: number;
   visitPaymentMethod?: PaymentMethod;
   quote?: Quote;
@@ -280,3 +245,13 @@ export interface Job {
   dispute?: Dispute;
   events: JobEvent[];
 }
+
+/** A list row is deliberately not assignable to a complete job detail record. */
+export type JobListItem = Pick<Job,
+  'id' | 'reference' | 'service' | 'problem' | 'urgency' | 'location' |
+  'customer' | 'technician' | 'status' | 'bookingPaymentStatus' | 'bookingFee' |
+  'currency' | 'createdAt' | 'updatedAt' | 'completedAt' | 'latitude' |
+  'longitude' | 'offeredAmount' | 'visitFee'
+> & {
+  dispute: { id: string; resolvedAt: string | null } | null;
+};

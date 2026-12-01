@@ -4,6 +4,7 @@ import type {
   BookingPaymentStatus,
   DisputeOutcome,
   Job,
+  JobListItem,
   JobCooperationStatus,
   JobEvent,
   JobParty,
@@ -12,6 +13,63 @@ import type {
   Urgency,
   Rating,
 } from '@/types/job';
+
+export type BackendJobListItem = Omit<BackendJob, 'dispute'> & {
+  dispute?: { id: string; resolvedAt: string | null } | null;
+};
+
+export function mapBackendJobListItem(row: BackendJobListItem): JobListItem {
+  // Never pass the summary dispute through the full-detail dispute mapper.
+  const mapped = mapBackendJob({ ...row, dispute: undefined });
+  return {
+    id: mapped.id,
+    reference: mapped.reference,
+    service: mapped.service,
+    problem: mapped.problem,
+    urgency: mapped.urgency,
+    location: mapped.location,
+    customer: mapped.customer,
+    technician: mapped.technician,
+    status: mapped.status,
+    bookingPaymentStatus: row.bookingPayment ? 'PAID' : 'PENDING',
+    bookingFee: mapped.bookingFee,
+    currency: mapped.currency,
+    createdAt: mapped.createdAt,
+    updatedAt: mapped.updatedAt,
+    completedAt: mapped.completedAt,
+    latitude: mapped.latitude,
+    longitude: mapped.longitude,
+    offeredAmount: mapped.offeredAmount,
+    visitFee: mapped.visitFee,
+    dispute: row.dispute ?? null,
+  };
+}
+
+/** A list row is enough to paint the detail shell while the full record loads. */
+export function jobListItemToJob(item: JobListItem): Job {
+  return {
+    id: item.id,
+    reference: item.reference,
+    service: item.service,
+    problem: item.problem,
+    urgency: item.urgency,
+    location: item.location,
+    customer: item.customer,
+    technician: item.technician,
+    status: item.status,
+    bookingPaymentStatus: item.bookingPaymentStatus,
+    bookingFee: item.bookingFee,
+    currency: item.currency,
+    createdAt: item.createdAt,
+    updatedAt: item.updatedAt,
+    completedAt: item.completedAt,
+    latitude: item.latitude,
+    longitude: item.longitude,
+    offeredAmount: item.offeredAmount,
+    visitFee: item.visitFee,
+    events: [],
+  };
+}
 
 export type BackendJob = {
   id: string;
@@ -66,7 +124,7 @@ export type BackendJob = {
 };
 
 function mapUrgency(priority?: BackendJob['priority']): Urgency {
-  if (priority === 'URGENT') return 'Emergency'; if (priority === 'HIGH') return 'Today'; return 'Schedule';
+  return priority ?? 'NORMAL';
 }
 
 function mapDisputeOutcome(outcome?: string): DisputeOutcome {
@@ -79,7 +137,7 @@ function buildLifecycleEvents(job: BackendJob): JobEvent[] {
   const events: JobEvent[] = [
     {
       id: `${job.id}-created`,
-      status: 'REQUESTED',
+      status: 'OPEN',
       title: 'Job created',
       text: `${job.service ?? 'Job'} request created for ${job.customer?.fullName ?? 'the customer'}.`,
       at: job.createdAt,
@@ -94,7 +152,7 @@ function buildLifecycleEvents(job: BackendJob): JobEvent[] {
       text: 'This job was marked completed.',
       at: job.completedAt ?? job.updatedAt,
     });
-  } else if (job.status === 'CANCELLED') {
+  } else if (job.status === 'CANCELLED' || job.status === 'FAILED') {
     events.push({
       id: `${job.id}-${job.status.toLowerCase()}`,
       status: job.status,
@@ -126,6 +184,9 @@ export function mapBackendJob(job: BackendJob): Job {
     urgency: mapUrgency(job.priority),
     location: job.location?.address ?? '',
     customer,
+    latitude: job.location?.latitude ?? undefined,
+    longitude: job.location?.longitude ?? undefined,
+    offeredAmount: job.offeredAmount ?? undefined,
     technician: job.currentTechnician
       ? {
           id: job.currentTechnician.id,

@@ -1,20 +1,14 @@
-import { env } from '@/config/env';
-import { clone, delay, mockDb, MockNotFoundError } from '@/mocks/mock-db';
-const STATUS_TO_API: Record<string, string> = {
-  active: 'ACTIVE',
-  suspended: 'SUSPENDED',
-  pending: 'PENDING',
-};
+﻿import { DEFAULT_PAGE_SIZE } from '@/config/pagination';
+import { mapBackendCustomer, type BackendUser } from '@/lib/api/adapters/customers';
 import type { AdminStats, CustomerQuery, PaginatedResponse } from '@/types/api';
 import type { AccountStatus, Customer } from '@/types/customer';
 import { api, unwrap } from '../client';
-import { queryAccounts } from '../mock-utils';
 
-function findMock(id: string): Customer {
-  const customer = mockDb.customers.find((c) => c.id === id);
-  if (!customer) throw new MockNotFoundError('Customer', id);
-  return customer;
-}
+const STATUS_TO_API: Record<AccountStatus, 'ACTIVE' | 'SUSPENDED' | 'INACTIVE'> = {
+  active: 'ACTIVE',
+  suspended: 'SUSPENDED',
+  inactive: 'INACTIVE',
+};
 
 export interface CreateCustomerInput {
   name: string;
@@ -31,16 +25,33 @@ export interface UpdateCustomerInput {
 }
 
 export const customersApi = {
-  async list(query: CustomerQuery = {}): Promise<PaginatedResponse<Customer>> {
-    if (!env.useMocks) return unwrap(api.get('/admin/customers', { query: { ...query } }));
-    await delay();
-    return clone(queryAccounts(mockDb.customers, query));
+  async list(
+    query: CustomerQuery = {},
+    signal?: AbortSignal,
+  ): Promise<PaginatedResponse<Customer>> {
+    const response = await unwrap(
+      api.get<{ data: BackendUser[]; pagination: { page: number; limit: number; total: number } }>('/users', {
+        query: {
+          role: 'CUSTOMER',
+          search: query.search,
+          status: query.status ? STATUS_TO_API[query.status] : undefined,
+          page: query.page,
+          limit: query.pageSize,
+        },
+        signal,
+      }),
+    );
+    return {
+      items: (response.data || []).map(mapBackendCustomer),
+      total: response.pagination?.total ?? 0,
+      page: response.pagination?.page ?? 1,
+      pageSize: response.pagination?.limit ?? (query.pageSize || DEFAULT_PAGE_SIZE),
+    };
   },
 
-  async get(id: string): Promise<Customer> {
-    if (!env.useMocks) return unwrap(api.get(`/admin/customers/${id}`));
-    await delay();
-    return clone(findMock(id));
+  async get(id: string, signal?: AbortSignal): Promise<Customer> {
+    const data = await unwrap<BackendUser>(api.get(`/users/${id}`, { signal }));
+    return mapBackendCustomer(data);
   },
 
   async create(input: CreateCustomerInput): Promise<Customer> {
@@ -51,8 +62,8 @@ export const customersApi = {
       role: 'CUSTOMER' as const,
       status: input.status ? STATUS_TO_API[input.status] : 'ACTIVE',
     };
-    const data = await unwrap<any>(api.post('/users', payload));
-    return ((x: any) => x)(data);
+    const data = await unwrap<BackendUser>(api.post('/users', payload));
+    return mapBackendCustomer(data);
   },
 
   async update(id: string, input: UpdateCustomerInput): Promise<Customer> {
@@ -62,32 +73,21 @@ export const customersApi = {
     if (input.email !== undefined) payload.email = input.email.trim() || null;
     if (input.status !== undefined) payload.status = STATUS_TO_API[input.status];
 
-    const data = await unwrap<any>(api.patch(`/users/${id}`, payload));
-    return ((x: any) => x)(data);
+    const data = await unwrap<BackendUser>(api.patch(`/users/${id}`, payload));
+    return mapBackendCustomer(data);
   },
 
   async updateStatus(id: string, status: AccountStatus): Promise<Customer> {
-    if (!env.useMocks) return unwrap(api.patch(`/admin/customers/${id}/status`, { status }));
-    await delay();
-    const customer = findMock(id);
-    customer.status = status;
-    return clone(customer);
+    const apiStatus = STATUS_TO_API[status] ?? (status.toUpperCase() as 'ACTIVE' | 'SUSPENDED' | 'INACTIVE');
+    const data = await unwrap<BackendUser>(api.patch(`/users/${id}/status`, { status: apiStatus }));
+    return mapBackendCustomer(data);
   },
 
   async remove(id: string): Promise<void> {
     await unwrap(api.delete(`/users/${id}`));
   },
 
-  async stats(): Promise<AdminStats> {
-    if (!env.useMocks) return unwrap(api.get('/admin/stats'));
-    await delay();
-    const accounts = [...mockDb.customers, ...mockDb.technicians];
-    return {
-      totalUsers: accounts.length,
-      totalCustomers: mockDb.customers.length,
-      totalTechnicians: mockDb.technicians.length,
-      pendingVerifications: mockDb.technicians.filter((t) => t.verification.status === 'pending').length,
-      suspendedAccounts: accounts.filter((a) => a.status === 'suspended').length,
-    };
+  async stats(signal?: AbortSignal): Promise<AdminStats> {
+    return unwrap(api.get('/admin/stats', { signal }));
   },
 };

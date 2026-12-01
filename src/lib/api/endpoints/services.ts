@@ -1,74 +1,84 @@
-import { env } from '@/config/env';
-import { clone, delay, mockDb, MockNotFoundError } from '@/mocks/mock-db';
 import type { Service, ServiceInput } from '@/types/service';
-import { api, ApiError, unwrap } from '../client';
+import { api, unwrap } from '../client';
 
-function findMock(id: string): Service {
-  const service = mockDb.services.find((s) => s.id === id);
-  if (!service) throw new MockNotFoundError('Service', id);
-  return service;
+interface BackendService {
+  id: string;
+  categoryId: string;
+  name: string;
+  description: string;
+  bookingFee: number;
+  emergencyVisitFee: number;
+  isActive: boolean;
+  createdAt: string;
+  updatedAt: string;
+  keywords?: string;
+  icon?: string | null;
+  sosBookingFee?: number | null;
+  category: { id: string; name: string };
 }
 
-/** Names must be unique, ignoring case and extra spaces. */
-function assertUniqueName(name: string, exceptId?: string) {
-  const key = name.trim().toLowerCase();
-  if (mockDb.services.some((s) => s.id !== exceptId && s.name.trim().toLowerCase() === key)) {
-    throw new ApiError(`A service called "${name.trim()}" already exists.`, 409);
-  }
-}
+const mapService = (item: BackendService): Service => ({
+  id: item.id,
+  categoryId: item.categoryId,
+  name: item.name,
+  category: item.category?.name ?? '',
+  description: item.description ?? '',
+  visitFee: Number(item.bookingFee ?? 0),
+  emergencyVisitFee: Number(item.emergencyVisitFee ?? 0),
+  isActive: item.isActive,
+  createdAt: item.createdAt,
+  updatedAt: item.updatedAt,
+  keywords: item.keywords,
+  icon: item.icon,
+  sosBookingFee: item.sosBookingFee,
+});
 
-/** Alphabetical, with the catch-all "Other" always last. */
-const byName = (a: Service, b: Service) =>
-  Number(a.name === 'Other') - Number(b.name === 'Other') || a.name.localeCompare(b.name);
+const buildPayload = (input: ServiceInput, includeStatus: boolean) => {
+  const trimmedKeywords = input.keywords?.trim();
+  const normalizedSosFee =
+    typeof input.sosBookingFee === 'number' && input.sosBookingFee > 0
+      ? Math.round(input.sosBookingFee)
+      : undefined;
+
+  return {
+    name: input.name.trim(),
+    categoryId: input.categoryId,
+    description: input.description.trim(),
+    bookingFee: Math.round(input.visitFee),
+    emergencyVisitFee: Math.round(input.emergencyVisitFee),
+    ...(includeStatus ? { isActive: input.isActive } : {}),
+    ...(trimmedKeywords ? { keywords: trimmedKeywords } : {}),
+    icon: input.icon ?? null,
+    ...(normalizedSosFee !== undefined
+      ? { sosBookingFee: normalizedSosFee }
+      : {}),
+  };
+};
 
 export const servicesApi = {
-  async list(): Promise<Service[]> {
-    if (!env.useMocks) return unwrap(api.get('/admin/services'));
-    await delay();
-    return clone([...mockDb.services].sort(byName));
+  async list(signal?: AbortSignal): Promise<Service[]> {
+    const result = await unwrap<BackendService[]>(
+      api.get('/catalog/admin/services', { signal }),
+    );
+    return (result ?? []).map(mapService);
   },
 
   async create(input: ServiceInput): Promise<Service> {
-    if (!env.useMocks) return unwrap(api.post('/admin/services', input));
-    await delay();
-    assertUniqueName(input.name);
-    const service: Service = {
-      ...input,
-      name: input.name.trim(),
-      id: `svc_${Date.now()}`,
-      createdAt: new Date().toISOString(),
-    };
-    mockDb.services.push(service);
-    return clone(service);
+    const result = await unwrap<BackendService>(
+      api.post('/catalog/services', buildPayload(input, false)),
+    );
+    return mapService(result);
   },
 
   async update(id: string, input: ServiceInput): Promise<Service> {
-    if (!env.useMocks) return unwrap(api.patch(`/admin/services/${id}`, input));
-    await delay();
-    assertUniqueName(input.name, id);
-    const service = findMock(id);
-    Object.assign(service, { ...input, name: input.name.trim() });
-    return clone(service);
+    const result = await unwrap<BackendService>(
+      api.patch(`/catalog/services/${id}`, buildPayload(input, true)),
+    );
+    return mapService(result);
   },
 
-  /** A service with open jobs cannot be deleted; the admin should hide it instead. */
   async remove(id: string): Promise<void> {
-    if (!env.useMocks) {
-      await unwrap(api.delete(`/admin/services/${id}`));
-      return;
-    }
-    await delay();
-    const service = findMock(id);
-    const openJobs = mockDb.jobs.filter(
-      (j) => j.service === service.name && j.status !== 'COMPLETED' && j.status !== 'CANCELLED',
-    ).length;
-    if (openJobs > 0) {
-      throw new ApiError(
-        `${service.name} has ${openJobs} open job${openJobs === 1 ? '' : 's'}. Hide it instead, or wait until they finish.`,
-        409,
-      );
-    }
-    mockDb.services = mockDb.services.filter((s) => s.id !== id);
+    await unwrap(api.delete(`/catalog/services/${id}`));
   },
 };
 export interface PublicCatalogService {

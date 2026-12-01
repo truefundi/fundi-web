@@ -17,6 +17,13 @@ export interface PaginatedResponse<T> {
   total: number;
   page: number;
   pageSize: number;
+  totalPages?: number;
+}
+
+/** Server-side admin list envelope; adapted to the existing table props. */
+export interface AdminPage<T> {
+  data: T[];
+  pagination: { page: number; limit: number; total: number; totalPages: number };
 }
 
 export type SortOrder = 'newest' | 'oldest' | 'name';
@@ -40,17 +47,23 @@ export interface TechnicianQuery extends ListQuery {
 export interface JobQuery {
   search?: string;
   group?: JobGroup;
-  service?: string;
-  urgency?: Urgency;
+  serviceCategoryId?: string;
+  priority?: Urgency;
+  status?: JobStatus;
+  customerId?: string;
+  technicianId?: string;
+  requestType?: 'NORMAL' | 'SOS';
+  sortBy?: 'createdAt' | 'updatedAt' | 'priority' | 'offeredAmount';
+  sortOrder?: 'asc' | 'desc';
   page?: number;
   pageSize?: number;
 }
 
 /** Job counts per status and per list group, for tabs and the dashboard. */
 export interface JobStats {
-  total: number;
-  byStatus: Partial<Record<JobStatus, number>>;
-  byGroup: Record<JobGroup, number>;
+  active: number;
+  completed: number;
+  openDisputes: number;
 }
 
 export interface UserQuery extends ListQuery {
@@ -74,6 +87,19 @@ export interface JobSummary {
   active: number | null;
   completed: number | null;
   openDisputes: number | null;
+}
+
+export interface JobPipelineStage {
+  key: string;
+  label: string;
+  count: number | null;
+  tracked: boolean;
+  description: string;
+}
+
+export interface JobPipeline {
+  stages: JobPipelineStage[];
+  generatedAt: string;
 }
 
 export type ServiceState = 'up' | 'down' | 'degraded';

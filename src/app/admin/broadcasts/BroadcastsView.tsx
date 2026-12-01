@@ -13,26 +13,20 @@ import {
 import {
   Button,
   Card,
-  CardBody,
-  CardHeader,
   Field,
   Input,
   Modal,
   PageHeader,
   Textarea,
 } from '@/components/ui';
-import { env } from '@/config/env';
 import {
   useBroadcastPreview,
   useBroadcasts,
   useSendBroadcast,
 } from '@/hooks/useBroadcasts';
-import {
-  MOCK_BROADCASTS,
-  type MockBroadcast,
-} from '@/mocks/broadcasts';
 import type {
   BroadcastChannel,
+  BroadcastRecord,
   BroadcastRole,
 } from '@/types/broadcast';
 
@@ -86,16 +80,8 @@ export function BroadcastsView() {
   const history = useBroadcasts();
   const send = useSendBroadcast();
 
-  const [localBroadcasts, setLocalBroadcasts] = useState<MockBroadcast[]>([]);
-
-  const historyData = history.data as MockBroadcast[] | undefined;
-  const historyRecords: MockBroadcast[] =
-    historyData && historyData.length > 0 ? historyData : MOCK_BROADCASTS;
-
-  const broadcasts: MockBroadcast[] = [
-    ...localBroadcasts,
-    ...historyRecords,
-  ].sort(
+  const historyData = history.data as BroadcastRecord[] | undefined;
+  const broadcasts: BroadcastRecord[] = [...(historyData ?? [])].sort(
     (a, b) =>
       new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
   );
@@ -137,13 +123,6 @@ export function BroadcastsView() {
     setError('');
     setSuccess('');
 
-    if (!env.useMocks) {
-      setError(
-        'Broadcast delivery is not configured yet. Enable mock mode to simulate a broadcast.',
-      );
-      return;
-    }
-
     if (title.trim().length < 2) {
       setError('The notification title must contain at least 2 characters.');
       return;
@@ -182,21 +161,8 @@ export function BroadcastsView() {
         channels,
       });
 
-      const newBroadcast: MockBroadcast = {
-        id: `local-${Date.now()}`,
-        title: title.trim(),
-        message: message.trim(),
-        audience: { roles: [...roles], status: 'active' },
-        channels: [...channels],
-        createdAt: new Date().toISOString(),
-        userCount: result.userCount,
-        smsRecipientCount: result.smsRecipientCount,
-        inAppRecipientCount: result.inAppRecipientCount,
-      };
-
-      setLocalBroadcasts((current) => [newBroadcast, ...current]);
       setSuccess(
-        `Simulation saved for ${result.userCount} active users. No messages were delivered.`,
+        `Broadcast ${result.status?.toLowerCase() ?? 'sent'} for ${result.userCount} active users.${result.error ? ` ${result.error}` : ''}`,
       );
 
       setTitle('');
@@ -205,7 +171,7 @@ export function BroadcastsView() {
       setShowCompose(false);
     } catch (cause) {
       setError(
-        cause instanceof Error ? cause.message : 'Could not simulate the broadcast.',
+        cause instanceof Error ? cause.message : 'Could not send the broadcast.',
       );
     }
   }
@@ -223,7 +189,6 @@ export function BroadcastsView() {
         }
       />
 
-      {/* Success feedback alert */}
       {success && (
         <div
           role="status"
@@ -233,7 +198,6 @@ export function BroadcastsView() {
         </div>
       )}
 
-      {/* Modal Dialog for Composing Notification */}
       <Modal
         open={showCompose}
         onClose={closeCompose}
@@ -377,7 +341,6 @@ export function BroadcastsView() {
               type="submit"
               loading={send.isPending}
               disabled={
-                !env.useMocks ||
                 preview.isLoading ||
                 preview.isError ||
                 !preview.data?.userCount
@@ -390,7 +353,6 @@ export function BroadcastsView() {
         </form>
       </Modal>
 
-      {/* Notification history section */}
       <section aria-labelledby="broadcast-history-heading" className="space-y-4">
         <div className="flex items-center gap-2">
           <MessageSquareText className="h-5 w-5 text-slate-500" aria-hidden />
@@ -399,7 +361,7 @@ export function BroadcastsView() {
           </h2>
         </div>
 
-        {history.isError && localBroadcasts.length === 0 ? (
+        {history.isError ? (
           <Card className="p-4 text-sm text-red-700 border-red-200 bg-red-50" role="alert">
             {history.error.message}
           </Card>
@@ -417,9 +379,11 @@ export function BroadcastsView() {
                       <h3 className="font-semibold text-slate-900">
                         {broadcast.title}
                       </h3>
-                      <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-medium text-amber-800">
-                        Simulated
-                      </span>
+                      {broadcast.status && (
+                        <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-700">
+                          {broadcast.status}
+                        </span>
+                      )}
                     </div>
 
                     <p className="mt-2 whitespace-pre-wrap text-sm text-slate-600">

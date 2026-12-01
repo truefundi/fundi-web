@@ -1,4 +1,4 @@
-'use client';
+﻿'use client';
 
 import {
   useCallback,
@@ -403,8 +403,8 @@ function JobJourneyWorkspace({
     !isPriceAgreed &&
     hasAssignedTechnician &&
     job?.status !== 'COMPLETED' &&
-    Boolean(job?.status) &&
-    Boolean(job?.status) &&
+    job?.status !== 'CANCELLED' &&
+    job?.status !== 'FAILED' &&
     conversation?.status !== 'declined' &&
     conversation?.status !== 'expired';
 
@@ -415,8 +415,8 @@ function JobJourneyWorkspace({
   const canChooseTechnician =
     !hasAssignedTechnician &&
     job?.status !== 'COMPLETED' &&
-    Boolean(job?.status) &&
-    Boolean(job?.status);
+    job?.status !== 'CANCELLED' &&
+    job?.status !== 'FAILED';
 
   const refreshJourney = async () => {
     await Promise.all([jobQuery.refetch(), conversationQuery.refetch()]);
@@ -1272,12 +1272,14 @@ const CUSTOM_SERVICE_VALUE = '__OTHER__';
 
 const EMPTY: JobFormInput = {
   customerId: '',
+  paymentId: '',
+  phoneVerificationId: '',
   partyType: 'customer',
   requestType: 'NORMAL',
   service: '',
   otherServiceName: '',
   problem: '',
-  urgency: 'Schedule',
+  urgency: 'NORMAL',
   location: '',
   latitude: 0,
   longitude: 0,
@@ -1357,8 +1359,9 @@ function distanceKm(
 
 function validateDetailsStep(input: JobFormInput, isNew: boolean): Errors {
   const errors: Errors = {};
+
   if (isNew && !input.customerId) {
-    errors.customerId = 'Choose a technician.';
+    errors.customerId = 'Choose a customer.';
   }
   const isCustomService = !isNew && input.service === CUSTOM_SERVICE_VALUE;
   if (isCustomService) {
@@ -1453,12 +1456,21 @@ export function JobFormDialog({
   const id = useId();
   const queryClient = useQueryClient();
   const toast = useToast();
+
   const create = useCreateJob();
   const proposeSelectedTechnician = useProposeTechnician();
   const update = useUpdateJob();
   const submitAdminPaymentClaim = useSubmitAdminPaymentClaim();
-  const services = useServices();
-  const customers = useCustomers({ page: 1, pageSize: 100 });
+  const customers = useCustomers(
+    {
+      status: 'active',
+      sort: 'name',
+      page: 1,
+      pageSize: 100,
+    },
+    open,
+  );
+  const services = useServices(open);
   const techniciansQuery = useTechnicians({ page: 1, pageSize: 100 });
   const photoInputRef = useRef<HTMLInputElement | null>(null);
   const videoInputRef = useRef<HTMLInputElement | null>(null);
@@ -1544,9 +1556,9 @@ export function JobFormDialog({
       const rawPaymentId =
         typeof jobRecord.paymentId === 'string' ? jobRecord.paymentId : '';
       const rawRequestType =
-        jobRecord.requestType === 'SOS' || jobRecord.requestType === 'Schedule'
+        jobRecord.requestType === 'SOS' || jobRecord.requestType === 'NORMAL'
           ? jobRecord.requestType
-          : 'Schedule';
+          : 'NORMAL';
       const rawServiceCategory =
         typeof jobRecord.serviceCategory === 'string'
           ? jobRecord.serviceCategory
@@ -1557,8 +1569,10 @@ export function JobFormDialog({
         typeof jobRecord.longitude === 'number' ? jobRecord.longitude : 0;
       setInput({
         customerId: job.customer.id,
+        paymentId: rawPaymentId,
+        phoneVerificationId: '',
         partyType: 'customer',
-        requestType: (rawRequestType === 'SOS' ? 'SOS' : 'NORMAL'),
+        requestType: rawRequestType,
         service: job.service,
         otherServiceName: '',
         problem: job.problem,
@@ -1631,15 +1645,16 @@ const isFieldMissing = (field: keyof JobFormInput): boolean => {
       requestType: nextType,
       urgency:
         nextType === 'SOS'
-          ? 'Emergency'
-          : current.urgency === 'Emergency'
-            ? 'Schedule'
+          ? 'URGENT'
+          : current.urgency === 'URGENT'
+            ? 'NORMAL'
             : current.urgency,
     }));
     setClaimId(undefined);
     setClaimSubmitted(false);
     setPaymentConfirmed(false);
     setAutoCreateRequested(false);
+    set('paymentId', '');
   };
 
   const handleUseCurrentLocation = () => {
@@ -1899,6 +1914,7 @@ const isFieldMissing = (field: keyof JobFormInput): boolean => {
     setPaymentConfirmed(false);
     setClaimSubmitted(false);
     setAutoCreateRequested(false);
+    set('paymentId', '');
   };
 
   const goToReviewAndTechnicians = () => {
@@ -1923,8 +1939,11 @@ const isFieldMissing = (field: keyof JobFormInput): boolean => {
       setCheckingPayment(true);
       setPaymentError(null);
       try {
-        const [paymentsList, claimsList] = await Promise.all([
-          paymentsApi.list(),
+        const [paymentsPage, claimsList] = await Promise.all([
+          paymentsApi.list({
+            customerId: input.customerId || undefined,
+            limit: 100,
+          }),
           paymentsApi.listClaims(),
         ]);
         void queryClient.invalidateQueries({ queryKey: paymentKeys.all });
@@ -1940,8 +1959,8 @@ const isFieldMissing = (field: keyof JobFormInput): boolean => {
         const linkedPaymentId =
           approvedClaim?.bookingPaymentId ?? approvedClaim?.bookingPayment?.id;
         const explicitId =
-          manualPaymentId.trim() || undefined;
-        const matchedPayment = paymentsList.find((payment) =>
+          manualPaymentId.trim() || input.paymentId?.trim() || undefined;
+        const matchedPayment = (paymentsPage.data ?? []).find((payment) =>
           isConfirmedBookingPayment(
             payment,
             input.customerId,
@@ -1951,6 +1970,7 @@ const isFieldMissing = (field: keyof JobFormInput): boolean => {
           ),
         );
         if (matchedPayment) {
+          set('paymentId', matchedPayment.id);
           setManualPaymentId(matchedPayment.id);
           setPaymentConfirmed(true);
           if (showToastOnResult) {
@@ -1961,6 +1981,7 @@ const isFieldMissing = (field: keyof JobFormInput): boolean => {
           return true;
         }
         setPaymentConfirmed(false);
+        set('paymentId', '');
         const msg =
           linkedPaymentId || explicitId
             ? 'No valid, unused booking payment matches this customer, service, request type, and payment ID.'
@@ -1988,6 +2009,7 @@ const isFieldMissing = (field: keyof JobFormInput): boolean => {
     },
     [
       input.customerId,
+      input.paymentId,
       input.requestType,
       manualPaymentId,
       queryClient,
@@ -2026,6 +2048,7 @@ const isFieldMissing = (field: keyof JobFormInput): boolean => {
       setAutoCreateRequested(true);
       verifiedClaimIdRef.current = null;
       autoCreateStartedRef.current = false;
+      set('paymentId', '');
       toast(
         `Payment claim submitted for ${feeDisplay}. We’ll check for Fundi’s decision automatically.`,
       );
@@ -2078,6 +2101,7 @@ const isFieldMissing = (field: keyof JobFormInput): boolean => {
     if (claim.status === 'REJECTED') {
       handledClaimStatusRef.current = statusKey;
       setPaymentConfirmed(false);
+      set('paymentId', '');
       setAutoCreateRequested(false);
       setPaymentError(claim.reviewNote || 'Fundi rejected this payment claim.');
       return;
@@ -2108,7 +2132,7 @@ const isFieldMissing = (field: keyof JobFormInput): boolean => {
       return;
     }
     const resolvedPaymentId =
-      manualPaymentId.trim();
+      (input.paymentId ?? '').trim() || manualPaymentId.trim();
     if (isNew && (!paymentConfirmed || !resolvedPaymentId)) {
       setPaymentError(
         'Payment must be confirmed before creating and opening the job.',
@@ -2124,6 +2148,9 @@ const isFieldMissing = (field: keyof JobFormInput): boolean => {
     const isCustomService = !isNew && input.service === CUSTOM_SERVICE_VALUE;
     const normalizedInput: JobFormInput = {
       ...input,
+      paymentId: resolvedPaymentId,
+      phoneVerificationId: undefined,
+      offeredAmount: undefined,
       service: isCustomService
         ? (input.otherServiceName ?? '').trim()
         : input.service,
@@ -2138,9 +2165,13 @@ const isFieldMissing = (field: keyof JobFormInput): boolean => {
     if (job) {
       const {
         service,
+        otherServiceName,
         problem,
         urgency,
+        requestType,
         location,
+        latitude,
+        longitude,
       } = normalizedInput;
       saveInFlightRef.current = true;
       update.mutate(
@@ -2148,9 +2179,13 @@ const isFieldMissing = (field: keyof JobFormInput): boolean => {
           id: job.id,
           input: {
             service,
+            otherServiceName,
             problem,
             urgency,
+            requestType,
             location,
+            latitude,
+            longitude,
           },
         },
         {
@@ -2609,6 +2644,7 @@ const isFieldMissing = (field: keyof JobFormInput): boolean => {
                         setPaymentConfirmed(false);
                         setClaimSubmitted(false);
                         setAutoCreateRequested(false);
+                        set('paymentId', '');
                       }}
                       disabled={services.isLoading}
                     >
@@ -2642,6 +2678,7 @@ const isFieldMissing = (field: keyof JobFormInput): boolean => {
                         setPaymentConfirmed(false);
                         setClaimSubmitted(false);
                         setAutoCreateRequested(false);
+                        set('paymentId', '');
                       }}
                       disabled={services.isLoading || !serviceCategory}
                       invalid={Boolean(errors.service)}
@@ -3146,6 +3183,7 @@ const isFieldMissing = (field: keyof JobFormInput): boolean => {
                         setPaymentConfirmed(false);
                         setAutoCreateRequested(false);
                         setPaymentError(null);
+                        set('paymentId', '');
                         verifiedClaimIdRef.current = null;
                         handledClaimStatusRef.current = null;
                         autoCreateStartedRef.current = false;

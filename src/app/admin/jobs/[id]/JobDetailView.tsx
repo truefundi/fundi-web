@@ -349,8 +349,7 @@ function Details({ rows }: { rows: [string, React.ReactNode][] }) {
 }
 
 function ExceptionBanner({ job }: { job: Job }) {
-  if (job.status === 'DISPUTED') {
-    const dispute = [...job.events].reverse().find((e) => e.status === 'DISPUTED');
+  if (job.dispute) {
     return (
       <div
         className="mb-6 flex gap-3 rounded-xl border border-red-200 bg-red-50 p-4"
@@ -364,7 +363,7 @@ function ExceptionBanner({ job }: { job: Job }) {
           <p className="text-sm font-semibold text-red-800">
             This job is disputed
           </p>
-          <p className="mt-0.5 text-sm text-red-700">{job.dispute?.reason}</p>
+          <p className="mt-0.5 text-sm text-red-700">{job.dispute.reason}</p>
           <Link
             href={`/admin/disputes/${job.id}`}
             className="mt-2 inline-block text-sm font-semibold text-red-700 underline"
@@ -380,7 +379,7 @@ function ExceptionBanner({ job }: { job: Job }) {
 }
 
 export function JobDetailView({ id }: { id: string }) {
-  const { data: job, isLoading, isError, error, refetch } = useJob(id, 20_000);
+  const { data: job, isError, error, refetch } = useJob(id, 20_000);
   const queryClient = useQueryClient();
   const negotiationQuery = useQuery({
     queryKey: ['admin', 'conversations', 'by-job', id],
@@ -442,7 +441,8 @@ export function JobDetailView({ id }: { id: string }) {
     retry: false,
   });
 
-  if (isLoading) {
+  // A list row is available as a placeholder; only block when there is no job at all.
+  if (!job) {
     return (
       <>
         <BackLink />
@@ -453,9 +453,8 @@ export function JobDetailView({ id }: { id: string }) {
     );
   }
 
-  if (isError || !job) {
-    const notFound =
-      (error as { statusCode?: number } | null)?.statusCode === 404;
+  if (isError) {
+    const notFound = (error as { statusCode?: number } | null)?.statusCode === 404;
     return (
       <>
         <BackLink />
@@ -520,7 +519,7 @@ export function JobDetailView({ id }: { id: string }) {
             <UrgencyBadge urgency={job.urgency} />
           </div>
           <p className="mt-1 text-sm text-slate-500">
-            {job.service} · Requested {formatDate(job.createdAt)}
+           {job.service} - Requested {formatDate(job.createdAt)}
           </p>
         </div>
         <div className="flex flex-wrap gap-2">

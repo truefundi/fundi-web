@@ -158,17 +158,12 @@ function detectTopicMismatch(chat: Conversation): string | null {
     'Electrical': ['wiring', 'outlet', 'socket', 'breaker', 'fuse', 'voltage', 'lighting', 'switch', 'generator'],
   };
 
-  const serviceGroup = Object.entries(groups).find(([group]) =>
-    service.includes(group.toLowerCase()),
-  )?.[0];
-
-  const matchedGroups = Object.entries(groups)
-    .filter(([, keywords]) => keywords.some((kw) => combinedText.includes(kw)))
-    .map(([group]) => group);
-
-  if (matchedGroups.length === 0) return null;
-  if (serviceGroup && !matchedGroups.includes(serviceGroup)) {
-    return `Service listed as "${chat.service}", but conversation mentions ${matchedGroups.join(', ')}.`;
+  for (const [label, keywords] of Object.entries(groups)) {
+    const isCurrentService = service.includes(label.toLowerCase().split(' ')[0]);
+    if (isCurrentService) continue;
+    if (keywords.some((kw) => new RegExp(`\\b${kw}\\b`, 'i').test(combinedText))) {
+      return `Category is "${chat.service}", but the request or messages mention ${label.toLowerCase()} keywords.`;
+    }
   }
   return null;
 }
@@ -351,6 +346,9 @@ function Outcome({ chat }: { chat: Conversation }) {
       </div>
     );
   }
+  if (chat.status === 'pending' || chat.status === 'expired') {
+    return <p className="text-sm text-slate-600">{chat.status === 'pending' ? 'Waiting for the technician to accept the request.' : 'This negotiation has expired.'}</p>;
+  }
   if (chat.status === 'declined') {
     return (
       <div className="flex gap-3 rounded-lg border border-slate-200 bg-slate-50 p-4">
@@ -374,15 +372,13 @@ function Outcome({ chat }: { chat: Conversation }) {
     <div className="flex gap-3 rounded-lg border border-blue-200 bg-blue-50 p-4">
       <MessagesSquare className="h-5 w-5 shrink-0 text-blue-600" aria-hidden />
       <p className="text-sm text-blue-800">
-        <span className="font-semibold">Still negotiating.</span> No job yet.
+        <span className="font-semibold">Awaiting agreement.</span> The request is linked to a job.
       </p>
     </div>
   );
 }
 
-export function ChatDetailView({
-  id }: { id: string }) {
-  const leaveChat = { mutateAsync: async (_roomId?: string) => {}, isPending: false };
+export function ChatDetailView({ id }: { id: string }) {
   const { data: chat, isLoading, isError, error, refetch } = useChat(id, 20_000) as {
     data: Conversation | undefined;
     isLoading: boolean;
@@ -391,6 +387,7 @@ export function ChatDetailView({
     refetch: () => void;
   };
   const joinChat = useJoinChat();
+  const leaveChat = useLeaveChat();
   const sendMessage = useSendChatMessage();
   const [draft, setDraft] = useState('');
   const [offerAmount, setOfferAmount] = useState('');
@@ -451,7 +448,7 @@ export function ChatDetailView({
   }
 
   if (isError || !chat) {
-    const notFound = (error as { statusCode?: number } | null)?.statusCode === 404;
+    const notFound = error?.statusCode === 404;
     return (
       <>
         <BackLink />
@@ -734,9 +731,9 @@ export function ChatDetailView({
                 {(
                   [
                     ['Problem', chat.problem],
-                    ['Customer', `${chat.customer.name} · ${formatPhone(chat.customer.phone)}`],
+                    ['Customer', customerLabel],
                     ['Technician', <Link key="t" href={`/admin/technicians/${chat.technician.id}`} className="text-brand-600 hover:text-brand-700">{chat.technician.name}</Link>],
-                    ['Messages', chat.messages.filter((m) => m.sender !== 'system').length],
+                    ['Messages', chat.messages.filter((m: ChatMessage) => m.sender !== 'system').length],
                   ] as [string, React.ReactNode][]
                 ).map(([label, value]) => (
                   <div key={label} className="flex items-start justify-between gap-4 py-3 first:pt-0 last:pb-0">
