@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
@@ -373,7 +373,7 @@ function DonutChart({
               ))
             ) : (
               <li className="py-8 text-center text-sm text-slate-500">
-                {loading ? "Loading chart data…" : "No data in this period."}
+                {loading ? "Loading chart dataâ€¦" : "No data in this period."}
               </li>
             )}
           </ul>
@@ -640,7 +640,7 @@ function ParetoChart({
         description={description}
         action={
           <span className="text-xs font-medium text-slate-500">
-            Bars: jobs · Line: cumulative %
+            Bars: jobs Line: cumulative %
           </span>
         }
       />
@@ -693,7 +693,7 @@ function ParetoChart({
                 const y = bottom - height;
                 const label =
                   row.label.length > 12
-                    ? `${row.label.slice(0, 11)}…`
+                    ? `${row.label.slice(0, 11)}â€¦`
                     : row.label;
                 return (
                   <g key={row.label}>
@@ -1233,28 +1233,28 @@ export function DashboardWorkspace() {
     overview: [
       {
         label: "New accounts",
-        value: overview?.users.newAccounts ?? "—",
+        value: overview?.users.newAccounts ?? "â€”",
         icon: Users,
         hint: compareHint(overview, "newAccounts"),
         href: "/admin/users",
       },
       {
         label: "Jobs created",
-        value: overview?.jobs.created ?? "—",
+        value: overview?.jobs.created ?? "â€”",
         icon: BriefcaseBusiness,
         hint: compareHint(overview, "jobsCreated"),
         href: "/admin/jobs",
       },
       {
         label: "Jobs completed",
-        value: overview?.jobs.completedInPeriod ?? "—",
+        value: overview?.jobs.completedInPeriod ?? "â€”",
         icon: BadgeCheck,
         hint: compareHint(overview, "jobsCompleted"),
         href: "/admin/jobs?group=completed",
       },
       {
         label: "Booking volume",
-        value: overview ? money(overview.payments.bookingAmount) : "—",
+        value: overview ? money(overview.payments.bookingAmount) : "â€”",
         icon: Banknote,
         hint: compareHint(overview, "bookingAmount"),
         href: "/admin/payments",
@@ -1263,13 +1263,13 @@ export function DashboardWorkspace() {
     jobs: [
       {
         label: "Jobs created",
-        value: overview?.jobs.created ?? "—",
+        value: overview?.jobs.created ?? "â€”",
         icon: BriefcaseBusiness,
         href: "/admin/jobs",
       },
       {
         label: "Completed",
-        value: overview?.jobs.completedInPeriod ?? "—",
+        value: overview?.jobs.completedInPeriod ?? "â€”",
         icon: BadgeCheck,
         href: "/admin/jobs?group=completed",
       },
@@ -1289,14 +1289,14 @@ export function DashboardWorkspace() {
     payments: [
       {
         label: "Booking volume",
-        value: overview ? money(overview.payments.bookingAmount) : "—",
+        value: overview ? money(overview.payments.bookingAmount) : "â€”",
         icon: Banknote,
         hint: compareHint(overview, "bookingAmount"),
         href: "/admin/payments",
       },
       {
         label: "Payments",
-        value: overview?.payments.count ?? "—",
+        value: overview?.payments.count ?? "â€”",
         icon: CreditCard,
         href: "/admin/payments",
       },
@@ -1318,19 +1318,19 @@ export function DashboardWorkspace() {
     quality: [
       {
         label: "Average rating",
-        value: overview?.ratings.averageScore ?? "—",
+        value: overview?.ratings.averageScore ?? "â€”",
         icon: Star,
         href: "/admin/ratings",
       },
       {
         label: "Ratings submitted",
-        value: overview?.ratings.count ?? "—",
+        value: overview?.ratings.count ?? "â€”",
         icon: BadgeCheck,
         href: "/admin/ratings",
       },
       {
         label: "New technicians",
-        value: overview?.technicians.newProfiles ?? "—",
+        value: overview?.technicians.newProfiles ?? "â€”",
         icon: Wrench,
         href: "/admin/technicians",
       },
@@ -1338,7 +1338,7 @@ export function DashboardWorkspace() {
         label: "Active services",
         value: overview
           ? sumCounts(overview.catalog.currentServices, true)
-          : "—",
+          : "â€”",
         icon: PackageOpen,
         href: "/admin/categories",
       },
@@ -1346,27 +1346,27 @@ export function DashboardWorkspace() {
     operations: [
       {
         label: "Chat messages",
-        value: overview?.chat.messages ?? "—",
+        value: overview?.chat.messages ?? "â€”",
         icon: MessageSquareText,
         href: "/admin/chats",
       },
       {
         label: "Unresolved disputes",
-        value: overview?.disputes.currentlyUnresolved ?? "—",
+        value: overview?.disputes.currentlyUnresolved ?? "â€”",
         icon: ShieldAlert,
         href: "/admin/disputes",
       },
       {
         label: "Cancellation requests",
-        value: overview ? sumCounts(overview.cancellationRequests) : "—",
+        value: overview ? sumCounts(overview.cancellationRequests) : "â€”",
         icon: ClipboardList,
         href: "/admin/jobs?group=cancelled",
       },
       {
         label: "Job offers",
-        value: overview ? sumCounts(overview.jobOffers) : "—",
+        value: overview ? sumCounts(overview.jobOffers) : "â€”",
         icon: Activity,
-        href: "/admin/matching",
+        href: "/admin/jobs?group=matching",
       },
     ],
   };
@@ -1577,7 +1577,7 @@ export function DashboardWorkspace() {
             </label>
             <span className="text-xs text-slate-500">
               Timezone: {TIMEZONE}
-              {services.isError && " · Service category filter unavailable"}
+              {services.isError && "Service category filter unavailable"}
             </span>
           </div>
         </CardBody>
@@ -1648,12 +1648,12 @@ export function DashboardWorkspace() {
                   timeZone: overview.range.timezone,
                   dateStyle: "medium",
                 })}{" "}
-                –{" "}
+                â€“{" "}
                 {new Date(overview.range.to).toLocaleDateString("en", {
                   timeZone: overview.range.timezone,
                   dateStyle: "medium",
                 })}{" "}
-                · End date exclusive
+                End date exclusive
               </p>
             )}
           </div>
@@ -1869,7 +1869,7 @@ export function DashboardWorkspace() {
               />
               <BarChart
                 title="Rating criteria"
-                description="Average customer score by rating item (1–5)"
+                description="Average customer score by rating item (1â€“5)"
                 rows={ratingRows}
                 loading={breakdownLoading}
               />
@@ -1896,7 +1896,7 @@ export function DashboardWorkspace() {
                   technician.rank,
                   technician.fullName,
                   technician.completedJobs,
-                  technician.averageRating?.toFixed(2) ?? "—",
+                  technician.averageRating?.toFixed(2) ?? "â€”",
                 ])}
                 emptyText="No completed jobs in this period."
                 loading={analytics.topTechnicians.isPending}
@@ -1959,11 +1959,11 @@ export function DashboardWorkspace() {
                       </span>
                       <div className="min-w-0 flex-1">
                         <p className="truncate text-sm font-medium text-slate-800">
-                          {event.action.replaceAll("_", " ")} ·{" "}
+                          {event.action.replaceAll("_", " ")} {" "}
                           {event.entityType}
                         </p>
                         <p className="mt-0.5 truncate text-xs text-slate-500">
-                          {event.actor?.fullName ?? "System"} ·{" "}
+                          {event.actor?.fullName ?? "System"} {" "}
                           {formatRelative(event.createdAt)}
                         </p>
                       </div>
@@ -1972,7 +1972,7 @@ export function DashboardWorkspace() {
                 ) : (
                   <p className="px-6 py-10 text-center text-sm text-slate-500">
                     {analytics.activity.isPending
-                      ? "Loading recent activity…"
+                      ? "Loading recent activityâ€¦"
                       : "No activity in this period."}
                   </p>
                 )}

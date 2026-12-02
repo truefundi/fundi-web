@@ -1,9 +1,8 @@
-import {
+﻿import {
   LayoutDashboard,
   Briefcase,
   MessageSquare,
   Radio,
-  GitMerge,
   Scale,
   Star,
   Wrench,
@@ -13,6 +12,7 @@ import {
   Megaphone,
   CreditCard,
   FileText,
+  BarChart3,
   UserCog,
   History,
   type LucideIcon,
@@ -43,7 +43,6 @@ export const navigation: NavSection[] = [
       { label: "Jobs", href: "/admin/jobs", icon: Briefcase, permission: "view:jobs" },
       { label: "Chats", href: "/admin/chats", icon: MessageSquare, permission: "manage:requests" },
       { label: "Broadcasts", href: "/admin/broadcasts", icon: Radio, permission: "manage:requests" },
-      { label: "Matching", href: "/admin/matching", icon: GitMerge, permission: "manage:requests" },
       { label: "Disputes", href: "/admin/disputes", icon: Scale, permission: "manage:requests" },
       { label: "Ratings", href: "/admin/ratings", icon: Star, permission: "view:jobs" },
     ],
@@ -56,7 +55,7 @@ export const navigation: NavSection[] = [
       { label: "Staff", href: "/admin/staff", icon: ShieldCheck, permission: "manage:staff" },
     ],
   },
-{
+  {
     title: "Business",
     items: [
       { label: "Categories", href: "/admin/categories", icon: Tags, permission: "manage:categories" },
@@ -70,6 +69,7 @@ export const navigation: NavSection[] = [
     items: [
       { label: "Users", href: "/admin/users", icon: UserCog, permission: "manage:staff" },
       { label: "Audit Logs", href: "/admin/audit-logs", icon: History, permission: "view:audit_logs" },
+      { label: "Reports", href: "/admin/reports", icon: BarChart3, permission: "manage:finance" },
     ],
   },
 ];
