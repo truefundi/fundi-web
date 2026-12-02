@@ -74,7 +74,7 @@ export function getFourStepSummary(
 
   switch (step) {
     case 1:
-      return `Step 1 complete: request details and technician (${techLabel}) were selected.`;
+      return `Complete: request details and technician (${techLabel}) were selected.`;
     case 2:
       if (
         handoff?.requestError &&
@@ -84,14 +84,14 @@ export function getFourStepSummary(
       ) {
         return `Job ${ref} created, but technician request needs attention: ${handoff.requestError}`;
       }
-      return `Step 2 complete: booking fee confirmed, job ${ref} created, and request linked to ${techLabel}.`;
+      return `Complete: booking fee confirmed, job ${ref} created, and request linked to ${techLabel}.`;
     case 3:
       if (!job) return 'Loading negotiation status…';
       if (priceAgreed) {
-        return `Step 3 complete: price agreed${job.quote ? ` at ${formatMoney(repairTotal(job))}` : ''}.`;
+        return `Complete: price agreed${job.quote ? ` at ${formatMoney(repairTotal(job))}` : ''}.`;
       }
       if (conversation?.status === 'negotiating') {
-        return 'Step 3 in progress: propose, counter, accept, or deny an offer in the negotiation panel below.';
+        return 'In progress: propose, counter, accept, or deny an offer in the negotiation panel below.';
       }
       if (
         conversation?.status === 'declined' ||
@@ -99,11 +99,11 @@ export function getFourStepSummary(
       ) {
         return `Negotiation ${conversation.status}. Select another technician to continue Step 3.`;
       }
-      return `Step 3 active: review messages or propose a price with ${techLabel} below.`;
+      return `Complete: review messages or propose a price with ${techLabel} below.`;
     case 4:
       if (!job) return 'Loading work and completion status…';
       if (job.status === 'COMPLETED') {
-        return 'Step 4 complete: job work is finished and completion is confirmed.';
+        return 'Complete: job work is finished and completion is confirmed.';
       }
       if (!priceAgreed) {
         return 'Locked until Step 3 (Price Negotiation) is completed and a price is agreed.';

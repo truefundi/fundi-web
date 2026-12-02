@@ -48,6 +48,7 @@ export interface JobQuery {
   search?: string;
   group?: JobGroup;
   serviceCategoryId?: string;
+  agentId?: string;
   priority?: Urgency;
   status?: JobStatus;
   customerId?: string;

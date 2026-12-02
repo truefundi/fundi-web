@@ -2,13 +2,21 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Briefcase, CheckCircle2, ChevronRight, Plus, ShieldAlert } from "lucide-react";
+import {
+  Briefcase,
+  CheckCircle2,
+  ChevronRight,
+  Layers,
+  Plus,
+  ShieldAlert,
+  Wrench,
+  XCircle,
+} from "lucide-react";
 import { JobFormDialog } from "@/components/jobs/JobFormDialog";
 import { JobStatusBadge, UrgencyBadge } from "@/components/jobs/JobStatusBadge";
 import {
   Button,
   Card,
-  ChipGroup,
   EmptyState,
   ErrorState,
   PageHeader,
@@ -36,7 +44,14 @@ import {
   type Urgency,
 } from "@/types/job";
 
-const FILTER_KEYS = ["search", "group", "serviceCategoryId", "priority", "sortBy", "sortOrder"] as const;
+const FILTER_KEYS = [
+  "search",
+  "group",
+  "serviceCategoryId",
+  "priority",
+  "sortBy",
+  "sortOrder",
+] as const;
 
 export function JobsView() {
   const router = useRouter();
@@ -44,7 +59,9 @@ export function JobsView() {
   const [formOpen, setFormOpen] = useState(false);
   const { data: services } = useServices();
   const { values, page, setParams } = useUrlFilters(FILTER_KEYS);
-  const [search, setSearch] = useDebouncedSearch(values.search ?? "", (value) => setParams({ search: value }));
+  const [search, setSearch] = useDebouncedSearch(values.search ?? "", (value) =>
+    setParams({ search: value })
+  );
 
   const group = values.group as JobGroup | undefined;
   const service = values.serviceCategoryId;
@@ -55,18 +72,96 @@ export function JobsView() {
     group,
     serviceCategoryId: service,
     priority: urgency,
-    sortBy: values.sortBy as JobQuery['sortBy'],
-    sortOrder: values.sortOrder as JobQuery['sortOrder'],
+    sortBy: values.sortBy as JobQuery["sortBy"],
+    sortOrder: values.sortOrder as JobQuery["sortOrder"],
     page,
     pageSize: DEFAULT_PAGE_SIZE,
   });
 
+  const stats = useJobStats();
+  const allJobsQuery = useJobs({ page: 1, pageSize: 1 });
+  const cancelledQuery = useJobs({ group: "cancelled" as JobGroup, page: 1, pageSize: 1 });
+
   const activePage = data?.page ?? page;
   const activePageSize = data?.pageSize ?? DEFAULT_PAGE_SIZE;
 
-  const stats = useJobStats();
-
   const hasFilters = Boolean(values.search || group || service || urgency);
+
+  const allCount: number | string =
+    typeof allJobsQuery.data?.total === "number" ? allJobsQuery.data.total : "—";
+
+  const activeCount: number | string =
+    typeof stats.data?.active === "number" ? stats.data.active : "—";
+
+  const completedCount: number | string =
+    typeof stats.data?.completed === "number" ? stats.data.completed : "—";
+
+  const disputedCount: number | string =
+    typeof stats.data?.openDisputes === "number" ? stats.data.openDisputes : "—";
+
+  const cancelledCount: number | string =
+    typeof cancelledQuery.data?.total === "number" ? cancelledQuery.data.total : "—";
+
+  const isGroupSelected = (targetGroup?: JobGroup) => {
+    if (!targetGroup) return !group;
+    return group === targetGroup;
+  };
+
+  const handleSelectGroup = (targetGroup?: JobGroup) => {
+    if (!targetGroup) {
+      setParams({ group: undefined });
+      return;
+    }
+    setParams({ group: group === targetGroup ? undefined : targetGroup });
+  };
+
+  const summaryCards = [
+    {
+      key: "all",
+      label: "All jobs",
+      value: allCount,
+      icon: Layers,
+      loading: allJobsQuery.isLoading,
+      hint: "All jobs across every status",
+      groupValue: undefined as JobGroup | undefined,
+    },
+    {
+      key: "active",
+      label: "Active jobs",
+      value: activeCount,
+      icon: Wrench,
+      loading: stats.isLoading,
+      hint: "Open, assigned and paused jobs",
+      groupValue: "in_progress" as JobGroup,
+    },
+    {
+      key: "completed",
+      label: "Completed jobs",
+      value: completedCount,
+      icon: CheckCircle2,
+      loading: stats.isLoading,
+      hint: "Completed jobs",
+      groupValue: "completed" as JobGroup,
+    },
+    {
+      key: "disputed",
+      label: "Disputed jobs",
+      value: disputedCount,
+      icon: ShieldAlert,
+      loading: stats.isLoading,
+      hint: "Unresolved disputes",
+      groupValue: "disputed" as JobGroup,
+    },
+    {
+      key: "cancelled",
+      label: "Cancelled jobs",
+      value: cancelledCount,
+      icon: XCircle,
+      loading: cancelledQuery.isLoading,
+      hint: "Cancelled requests",
+      groupValue: "cancelled" as JobGroup,
+    },
+  ];
 
   return (
     <>
@@ -74,27 +169,51 @@ export function JobsView() {
         title="Jobs"
         description="Oversee every job from request to rating."
         actions={
-          <Button onClick={() => setFormOpen(true)} className="bg-orange-500 hover:bg-orange-600 text-white font-medium">
+          <Button
+            onClick={() => setFormOpen(true)}
+            className="bg-orange-500 hover:bg-orange-600 text-white font-medium"
+          >
             <Plus className="h-4 w-4" aria-hidden /> New job
           </Button>
         }
       />
 
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-6">
-        <StatCard label="Active jobs" value={stats.data?.active ?? '—'} icon={Briefcase} loading={stats.isLoading} hint="All open, assigned and paused jobs" />
-        <StatCard label="Completed jobs" value={stats.data?.completed ?? '—'} icon={CheckCircle2} loading={stats.isLoading} hint="All completed jobs" />
-        <StatCard label="Open disputes" value={stats.data?.openDisputes ?? '—'} icon={ShieldAlert} loading={stats.isLoading} hint="All unresolved disputes" />
+      {/* Responsive summary cards */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 mb-6">
+        {summaryCards.map((card) => {
+          const active = isGroupSelected(card.groupValue);
+
+          return (
+            <button
+              key={card.key}
+              type="button"
+              onClick={() => handleSelectGroup(card.groupValue)}
+              className={cn(
+                "text-left rounded-xl transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-orange-500",
+                active && "ring-2 ring-orange-500 rounded-xl"
+              )}
+            >
+              <StatCard
+                label={card.label}
+                value={card.value}
+                icon={card.icon}
+                loading={card.loading}
+                hint={card.hint}
+              />
+            </button>
+          );
+        })}
       </div>
-      {stats.isError && <ErrorState message={stats.error.message} onRetry={() => stats.refetch()} />}
 
       <div className="mb-4 space-y-3">
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-          <SearchInput
-            value={search}
-            onChange={setSearch}
-            placeholder="Search by reference, problem, customer or technician"
-            className="sm:col-span-2 xl:col-span-4"
-          />
+        <SearchInput
+          value={search}
+          onChange={setSearch}
+          placeholder="Search by reference, problem, customer or technician"
+        />
+
+        {/* 5 dropdowns in one row on desktop */}
+        <div className="grid gap-3 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-5">
           <Select
             value={service ?? ""}
             onChange={(e) =>
@@ -109,32 +228,59 @@ export function JobsView() {
               </option>
             ))}
           </Select>
-          <Select value={group ?? ''} onChange={(e) => setParams({ group: e.target.value || undefined })} aria-label="Filter jobs by group">
+
+          <Select
+            value={group ?? ""}
+            onChange={(e) => setParams({ group: e.target.value || undefined })}
+            aria-label="Filter jobs by group"
+          >
             <option value="">All jobs</option>
-            {JOB_GROUPS.map((key) => <option key={key} value={key}>{JOB_GROUP_LABEL[key]}</option>)}
+            {JOB_GROUPS.map((key) => (
+              <option key={key} value={key}>
+                {JOB_GROUP_LABEL[key]}
+              </option>
+            ))}
           </Select>
-          <Select value={values.sortBy ?? 'createdAt'} onChange={(e) => setParams({ sortBy: e.target.value })} aria-label="Sort jobs by">
+
+          <Select
+            value={urgency ?? ""}
+            onChange={(e) => setParams({ priority: e.target.value || undefined })}
+            aria-label="Filter by urgency"
+          >
+            <option value="">All urgencies</option>
+            {URGENCIES.map((level) => (
+              <option key={level} value={level}>
+                {level}
+              </option>
+            ))}
+          </Select>
+
+          <Select
+            value={values.sortBy ?? "createdAt"}
+            onChange={(e) => setParams({ sortBy: e.target.value })}
+            aria-label="Sort jobs by"
+          >
             <option value="createdAt">Requested date</option>
             <option value="updatedAt">Last updated</option>
             <option value="priority">Priority</option>
             <option value="offeredAmount">Offered amount</option>
           </Select>
-          <Select value={values.sortOrder ?? 'desc'} onChange={(e) => setParams({ sortOrder: e.target.value })} aria-label="Job sort direction">
-            <option value="desc">Descending</option><option value="asc">Ascending</option>
+
+          <Select
+            value={values.sortOrder ?? "desc"}
+            onChange={(e) => setParams({ sortOrder: e.target.value })}
+            aria-label="Job sort direction"
+          >
+            <option value="desc">Descending</option>
+            <option value="asc">Ascending</option>
           </Select>
         </div>
-        <ChipGroup
-          label="Urgency"
-          options={URGENCIES}
-          value={urgency}
-          onChange={(v) => setParams({ priority: v })}
-        />
       </div>
 
       <Card
         className={cn(
           "overflow-hidden",
-          isFetching && !isLoading && "opacity-70 transition-opacity",
+          isFetching && !isLoading && "opacity-70 transition-opacity"
         )}
       >
         {isError ? (
@@ -233,7 +379,13 @@ export function JobsView() {
           </>
         )}
         {data && !isError && (
-          <Pagination page={data.page} pageSize={data.pageSize} total={data.total} disabled={isFetching} onPageChange={(p) => setParams({ page: p })} />
+          <Pagination
+            page={data.page}
+            pageSize={data.pageSize}
+            total={data.total}
+            disabled={isFetching}
+            onPageChange={(p) => setParams({ page: p })}
+          />
         )}
       </Card>
 

@@ -19,6 +19,10 @@ import {
   UserRoundCog,
 } from 'lucide-react';
 import { JobFormDialog } from '@/components/jobs/JobFormDialog';
+import {
+  JobRatingSheet,
+  type JobRatingSubmission,
+} from '@/components/jobs/JobRatingSheet';
 import { JobStatusBadge, UrgencyBadge } from '@/components/jobs/JobStatusBadge';
 import { JobTimeline } from '@/components/jobs/JobTimeline';
 import { QuoteDetails } from '@/components/jobs/QuoteDetails';
@@ -36,6 +40,7 @@ import {
   useToast,
 } from '@/components/ui';
 import { useCancelJob, useDeleteJob, useJob } from '@/hooks/useJobs';
+import { useCreateJobRating } from '@/hooks/useRatings';
 import { chatsApi } from '@/lib/api/endpoints/chats';
 import { jobsApi } from '@/lib/api/endpoints/jobs';
 import { paymentsApi } from '@/lib/api/endpoints/payments';
@@ -394,7 +399,10 @@ export function JobDetailView({ id }: { id: string }) {
   const { commissionRatePercent } = useCommissionSettings();
   const router = useRouter();
   const cancelJob = useCancelJob();
+  const createRating = useCreateJobRating();
   const toast = useToast();
+
+  const [ratingOpen, setRatingOpen] = useState(false);
 
   const confirmCompletion = useMutation({
     mutationFn: jobsApi.confirmCompletion,
@@ -404,8 +412,9 @@ export function JobDetailView({ id }: { id: string }) {
       queryClient.invalidateQueries({
         queryKey: ['admin', 'conversations', 'by-job', id],
       });
-      refetch();
+      void refetch();
       toast('Job completion confirmed.', 'success');
+      setRatingOpen(true);
     },
     onError: (error: Error) => toast(error.message, 'error'),
   });
@@ -441,7 +450,6 @@ export function JobDetailView({ id }: { id: string }) {
     retry: false,
   });
 
-  // A list row is available as a placeholder; only block when there is no job at all.
   if (!job) {
     return (
       <>
@@ -505,6 +513,23 @@ export function JobDetailView({ id }: { id: string }) {
           )
     : [];
 
+  const handleRatingSubmit = async (payload: JobRatingSubmission) => {
+    try {
+      await createRating.mutateAsync({
+        jobId: job.id,
+        ...payload,
+      });
+      setRatingOpen(false);
+      void refetch();
+      toast('Rating submitted.', 'success');
+    } catch (err) {
+      toast(
+        err instanceof Error ? err.message : 'Could not submit rating.',
+        'error',
+      );
+    }
+  };
+
   return (
     <>
       <BackLink />
@@ -519,7 +544,7 @@ export function JobDetailView({ id }: { id: string }) {
             <UrgencyBadge urgency={job.urgency} />
           </div>
           <p className="mt-1 text-sm text-slate-500">
-           {job.service} - Requested {formatDate(job.createdAt)}
+            {job.service} - Requested {formatDate(job.createdAt)}
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -571,9 +596,21 @@ export function JobDetailView({ id }: { id: string }) {
             <CardHeader title="Next step" />
             <CardBody className="flex flex-col items-start gap-2 p-4">
               {isCompleted ? (
-                <p className="text-sm text-slate-600">
-                  This job has been completed.
-                </p>
+                <div className="space-y-2">
+                  <p className="text-sm text-slate-600">
+                    This job has been completed.
+                  </p>
+                  {!job.rating && job.technician && (
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      onClick={() => setRatingOpen(true)}
+                    >
+                      <Star className="h-4 w-4" aria-hidden />
+                      Rate {job.technician.name}
+                    </Button>
+                  )}
+                </div>
               ) : job.workStatus === 'COMPLETED' ? (
                 <Button
                   size="sm"
@@ -895,10 +932,17 @@ export function JobDetailView({ id }: { id: string }) {
           })
         }
         title="Delete this job?"
-        description="This permanently removes the job record."
-        confirmLabel="Delete"
+        description="This action cannot be undone."
+        confirmLabel="Delete job"
         destructive
         loading={deleteJob.isPending}
+      />
+      <JobRatingSheet
+        open={ratingOpen}
+        targetName={job.technician?.name ?? 'Technician'}
+        submitting={createRating.isPending}
+        onClose={() => setRatingOpen(false)}
+        onSubmit={handleRatingSubmit}
       />
     </>
   );

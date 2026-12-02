@@ -11,7 +11,7 @@
     "test:api": "node --test scripts/test-api-contracts.cjs"
   },
   "dependencies": {
-    "@tanstack/react-query": "^5.104.0",
+    "@tanstack/react-query": "^5.108.4",
     "lucide-react": "^0.475.0",
     "next": "^15.1.7",
     "qrcode.react": "^4.2.0",

@@ -39,6 +39,13 @@ import {
   Textarea,
   useToast,
 } from '@/components/ui';
+import { Star } from 'lucide-react';
+import {
+  JobRatingSheet,
+  type JobRatingSubmission,
+  type RatingTargetRole,
+} from '@/components/jobs/JobRatingSheet';
+import { useCreateJobRating, useRatingItems } from '@/hooks/useRatings';
 import {
   jobKeys,
   useCreateJob,
@@ -245,29 +252,29 @@ function getFourStepSummary(
 
   switch (step) {
     case 1:
-      return `Step 1 complete: request details and technician (${techLabel}) were selected.`;
+      return `Complete: request details and technician (${techLabel}) were selected.`;
     case 2:
       return handoff.requestSent || job?.technician || job?.activeOffer
-        ? `Step 2 complete: booking fee confirmed, job ${handoff.reference} created, and request linked to ${techLabel}.`
+        ? `Complete: booking fee confirmed, job ${handoff.reference} created, and request linked to ${techLabel}.`
         : handoff.requestError
           ? `Job ${handoff.reference} created, but technician request needs attention: ${handoff.requestError}`
           : `Job ${handoff.reference} created.`;
     case 3:
       if (!job) return 'Loading negotiation status…';
       if (isPriceAgreed) {
-        return `Step 3 complete: price agreed${job.quote ? ` at ${formatMoney(repairTotal(job))}` : ''}.`;
+        return `Complete: price agreed${job.quote ? ` at ${formatMoney(repairTotal(job))}` : ''}.`;
       }
       if (conversation?.status === 'negotiating') {
-        return 'Step 3 in progress: propose, counter, accept, or deny an offer in the negotiation panel below.';
+        return 'In progress: propose, counter, accept, or deny an offer in the negotiation panel below.';
       }
       if (conversation?.status === 'declined' || conversation?.status === 'expired') {
         return `Negotiation ${conversation.status}. Select another technician to continue Step 3.`;
       }
-      return `Step 3 active: review messages or propose a price with ${techLabel} below.`;
+      return `Active: review messages or propose a price with ${techLabel} below.`;
     case 4:
       if (!job) return 'Loading work and completion status…';
       if (job.status === 'COMPLETED') {
-        return 'Step 4 complete: job work is finished and completion is confirmed.';
+        return 'Complete: job work is finished and completion is confirmed.';
       }
       if (!isPriceAgreed) {
         return 'Locked until Step 3 (Price Negotiation) is completed and a price is agreed.';
@@ -361,6 +368,12 @@ function JobJourneyWorkspace({
   const [pendingAction, setPendingAction] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [technicianPickerOpen, setTechnicianPickerOpen] = useState(false);
+
+  const [ratingOpen, setRatingOpen] = useState(false);
+const [ratingDefaultRole, setRatingDefaultRole] =
+  useState<RatingTargetRole>('technician');
+const ratingItemsQuery = useRatingItems();
+const createJobRating = useCreateJobRating();
 
   const job = jobQuery.data;
   const conversation = conversationQuery.data ?? null;
@@ -585,7 +598,7 @@ function JobJourneyWorkspace({
 
   
 
-  const confirmCompletion = async () => {
+const confirmCompletion = async () => {
     if (!job || !isPriceAgreed) return;
     setPendingAction('confirm-completion');
     setActionError(null);
@@ -595,6 +608,8 @@ function JobJourneyWorkspace({
       await queryClient.invalidateQueries({ queryKey: jobKeys.all });
       await conversationQuery.refetch();
       toast('Job completion confirmed.', 'success');
+      setRatingDefaultRole('technician');
+      setRatingOpen(true);
     } catch (error) {
       setActionError(
         error instanceof Error
@@ -880,20 +895,21 @@ function JobJourneyWorkspace({
       )}
 
       {/* Step 4 & Status Card */}
+{/* Work Actions & Post-Completion Rating */}
       {job && !canNegotiate && (
         <section className="rounded-xl border border-slate-200 p-4">
           <h3 className="text-sm font-semibold text-slate-900">
             {job.status === 'COMPLETED'
-              ? 'Step 4 complete: Job finished'
+              ? 'Job completed'
               : isPriceAgreed
-                ? 'Step 4: Work progress & completion'
+                ? 'Technician work status'
                 : 'Technician assignment & status'}
           </h3>
           <p className="mt-1 text-sm text-slate-600">
             {job.status === 'COMPLETED'
               ? 'Job completion is confirmed.'
               : job.workStatus === 'COMPLETED'
-                ? 'The technician finished the work. Confirm completion to finish Step 4.'
+                ? 'The technician finished the work. Confirm job completion below.'
                 : conversation?.status === 'declined'
                   ? 'The technician declined the request. Select another technician to continue.'
                   : conversation?.status === 'expired'
@@ -1013,6 +1029,36 @@ function JobJourneyWorkspace({
               )}
             </div>
           )}
+          {job.status === 'COMPLETED' && !job.rating && (
+            <div className="mt-3 flex flex-wrap gap-2">
+              {job.technician && (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  onClick={() => {
+                    setRatingDefaultRole('technician');
+                    setRatingOpen(true);
+                  }}
+                >
+                  <Star className="h-4 w-4" aria-hidden />
+                  Rate technician
+                </Button>
+              )}
+              {job.customer && (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  onClick={() => {
+                    setRatingDefaultRole('customer');
+                    setRatingOpen(true);
+                  }}
+                >
+                  <Star className="h-4 w-4" aria-hidden />
+                  Rate customer
+                </Button>
+              )}
+            </div>
+          )}
           {canChooseTechnician && (
             <Button
               type="button"
@@ -1045,6 +1091,64 @@ function JobJourneyWorkspace({
           onClose={() => {
             setTechnicianPickerOpen(false);
             void refreshJourney();
+          }}
+        />
+      )}
+
+      {job && (
+        <ReassignDialog
+          job={job}
+          open={technicianPickerOpen}
+          onClose={() => {
+            setTechnicianPickerOpen(false);
+            void refreshJourney();
+          }}
+        />
+      )}
+
+      {job && (
+        <JobRatingSheet
+          open={ratingOpen}
+          targetName={
+            ratingDefaultRole === 'customer'
+              ? (job.customer?.name ?? 'Customer')
+              : (job.technician?.name ?? 'Technician')
+          }
+          technicianName={job.technician?.name}
+          customerName={job.customer?.name}
+          defaultTargetRole={ratingDefaultRole}
+          items={ratingItemsQuery.data}
+          submitting={createJobRating.isPending}
+          onClose={() => setRatingOpen(false)}
+onSubmit={async (payload: JobRatingSubmission) => {
+            try {
+              await createJobRating.mutateAsync({
+                jobId: job.id,
+                overall: payload.overall,
+                quality: payload.quality,
+                professionalism: payload.professionalism,
+                arrival: payload.arrival,
+                communication: payload.communication,
+                value: payload.value,
+                comment: payload.comment,
+              });
+              setRatingOpen(false);
+              await queryClient.invalidateQueries({
+                queryKey: jobKeys.detail(job.id),
+              });
+              await queryClient.invalidateQueries({ queryKey: jobKeys.all });
+              toast(
+                `${payload.targetRole === 'customer' ? 'Customer' : 'Technician'} rating submitted.`,
+                'success',
+              );
+            } catch (error) {
+              toast(
+                error instanceof Error
+                  ? error.message
+                  : 'Could not submit rating.',
+                'error',
+              );
+            }
           }}
         />
       )}

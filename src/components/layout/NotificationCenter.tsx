@@ -15,6 +15,18 @@ import { formatDate } from '@/lib/utils';
 
 const EMPTY_NOTIFICATIONS: AdminNotification[] = [];
 
+function formatSentDateTime(isoDate: string): string {
+  const date = new Date(isoDate);
+  if (Number.isNaN(date.getTime())) return formatDate(isoDate);
+
+  const timePart = new Intl.DateTimeFormat(undefined, {
+    hour: '2-digit',
+    minute: '2-digit',
+  }).format(date);
+
+  return `${formatDate(isoDate)} · ${timePart}`;
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
@@ -238,9 +250,10 @@ export function NotificationCenter() {
                         </span>
                         <time
                           dateTime={notification.createdAt}
-                          className="mt-1 block text-[11px] text-slate-400"
+                          title={new Date(notification.createdAt).toLocaleString()}
+                          className="mt-1 block text-[11px] text-slate-400 tabular-nums"
                         >
-                          {formatDate(notification.createdAt)}
+                          {formatSentDateTime(notification.createdAt)}
                         </time>
                       </span>
                     </button>
