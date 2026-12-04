@@ -1,67 +1,55 @@
-import type { ChatMessage, Conversation, ConversationQuery } from '@/types/chat';
+import type { Conversation, ConversationQuery } from '@/types/chat';
+import { mapBackendConversation, type BackendConversation } from '../adapters/chats';
 import { api, unwrap } from '../client';
 
-type QueryParamValue = string | number | boolean;
+type ConversationPage = {
+  data: BackendConversation[];
+  pagination: {
+    totalPages: number;
+  };
+};
 
-function toQueryParams(
-  query?: ConversationQuery,
-): Record<string, QueryParamValue> | undefined {
-  if (!query) return undefined;
-
-  const params: Record<string, QueryParamValue> = {};
-  for (const [key, value] of Object.entries(query as Record<string, unknown>)) {
-    if (
-      typeof value === 'string' ||
-      typeof value === 'number' ||
-      typeof value === 'boolean'
-    ) {
-      params[key] = value;
-    }
-  }
-
-  return Object.keys(params).length > 0 ? params : undefined;
+function toApiStatus(status: ConversationQuery['status']) {
+  return status?.toUpperCase();
 }
 
 export const chatsApi = {
-  async list(
-    query?: ConversationQuery,
-    _userId?: string,
-  ): Promise<Conversation[]> {
-    void _userId;
-    const result = await unwrap<Conversation[]>(
-      api.get('/chats', { query: toQueryParams(query) }),
+  async list(query?: ConversationQuery): Promise<Conversation[]> {
+    const firstPage = await unwrap<ConversationPage>(
+      api.get('/admin/conversations', {
+        query: {
+          page: 1,
+          limit: 100,
+          search: query?.search,
+          status: toApiStatus(query?.status),
+        },
+      }),
     );
-    return result ?? [];
+    const conversations = [...firstPage.data];
+    for (let page = 2; page <= firstPage.pagination.totalPages; page += 1) {
+      const response = await unwrap<ConversationPage>(
+        api.get('/admin/conversations', {
+          query: {
+            page,
+            limit: 100,
+            search: query?.search,
+            status: toApiStatus(query?.status),
+          },
+        }),
+      );
+      conversations.push(...response.data);
+    }
+    return conversations.map(mapBackendConversation);
   },
 
-  async get(id: string, _userId?: string): Promise<Conversation> {
-    void _userId;
-    return unwrap<Conversation>(api.get(`/chats/${id}`));
+  async get(id: string): Promise<Conversation> {
+    const conversation = await unwrap<BackendConversation>(
+      api.get(`/admin/conversations/${id}`),
+    );
+    return mapBackendConversation(conversation);
   },
 
-  async getById(id: string, _userId?: string): Promise<Conversation> {
-    void _userId;
-    return unwrap<Conversation>(api.get(`/chats/${id}`));
-  },
-
-  async join(id: string, _userId?: string): Promise<Conversation> {
-    void _userId;
-    return unwrap<Conversation>(api.post(`/chats/${id}/join`));
-  },
-
-  async leave(id: string, _userId?: string): Promise<void> {
-    void _userId;
-    await unwrap(api.post(`/chats/${id}/leave`));
-  },
-
-  async sendMessage(
-    id: string,
-    text: string,
-    _userId?: string,
-    _userEmail?: string | null,
-  ): Promise<ChatMessage> {
-    void _userId;
-    void _userEmail;
-    return unwrap<ChatMessage>(api.post(`/chats/${id}/messages`, { text }));
+  async getById(id: string): Promise<Conversation> {
+    return this.get(id);
   },
 };

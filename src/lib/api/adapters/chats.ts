@@ -5,8 +5,8 @@ export interface BackendConversation {
   jobId: string;
   status: string;
   request: { service: string | null; description: string };
-  customer: { id: string; fullName: string; phoneNumber: string };
-  technician: { id: string; fullName: string; phoneNumber: string } | null;
+  customer: { id: string; fullName: string; phoneNumber: string | null };
+  technician: { id: string; fullName: string; phoneNumber: string | null } | null;
   declineReason: string | null;
   startedAt: string;
   lastMessageAt: string;
@@ -18,7 +18,7 @@ export function mapBackendConversation(conv: BackendConversation): Conversation 
     id: conv.id,
     status: ({ PENDING: 'pending', NEGOTIATING: 'negotiating', AGREED: 'agreed', DECLINED: 'declined', EXPIRED: 'expired' } satisfies Record<string, ConversationStatus>)[conv.status as 'PENDING' | 'NEGOTIATING' | 'AGREED' | 'DECLINED' | 'EXPIRED'] ?? 'pending',
     service: conv.request.service || 'General Service', problem: conv.request.description,
-    customer: { id: conv.customer.id, name: conv.customer.fullName, phone: conv.customer.phoneNumber },
+    customer: { id: conv.customer.id, name: conv.customer.fullName, phone: conv.customer.phoneNumber ?? '' },
     technician: { id: conv.technician?.id ?? '', name: conv.technician?.fullName ?? 'Unassigned', phone: conv.technician?.phoneNumber ?? '' },
     jobId: conv.jobId, jobReference: conv.jobId.slice(0, 8).toUpperCase(),
     declineReason: conv.declineReason ?? undefined,

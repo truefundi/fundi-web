@@ -1321,10 +1321,16 @@ export function DashboardWorkspace() {
     ],
     operations: [
       {
-        label: "Chat messages",
+        label: "Live job chats",
         value: overview?.chat.messages ?? "—",
         icon: MessageSquareText,
-        href: "/admin/chats",
+        href: "/admin/job-chats",
+      },
+      {
+        label: "Technician service reviews",
+        value: "Review",
+        icon: Wrench,
+        href: "/admin/technician-services",
       },
       {
         label: "Unresolved disputes",

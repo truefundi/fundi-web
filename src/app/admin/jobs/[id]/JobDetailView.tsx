@@ -119,6 +119,39 @@ export function JobDetailView({ id }: { id: string }) {
 
   const split = visitFeeSplit(job, commissionRatePercent / 100);
   const visitPaid = Boolean(job.visitPaymentMethod);
+  const peopleRows: [string, React.ReactNode][] = [
+    ['Customer', job.customer.name],
+    ['Customer phone', formatPhone(job.customer.phone)],
+  ];
+  if (job.customer.email) {
+    peopleRows.push([
+      'Customer email',
+      <a href={`mailto:${job.customer.email}`} className="text-brand-600 hover:text-brand-700">
+        {job.customer.email}
+      </a>,
+    ]);
+  }
+  peopleRows.push([
+    'Technician',
+    job.technician ? (
+      <Link href={`/admin/technicians/${job.technician.id}`} className="text-brand-600 hover:text-brand-700">
+        {job.technician.name}
+      </Link>
+    ) : (
+      <span className="text-slate-400">Not assigned yet</span>
+    ),
+  ]);
+  if (job.technician) {
+    peopleRows.push(['Technician phone', formatPhone(job.technician.phone)]);
+    if (job.technician.email) {
+      peopleRows.push([
+        'Technician email',
+        <a href={`mailto:${job.technician.email}`} className="text-brand-600 hover:text-brand-700">
+          {job.technician.email}
+        </a>,
+      ]);
+    }
+  }
 
   return (
     <>
@@ -199,33 +232,7 @@ export function JobDetailView({ id }: { id: string }) {
             <CardHeader title="People" />
             <CardBody>
               <Details
-
-                rows={[
-                      [
-      'Booking payment',
-      job.bookingPaymentStatus === 'PAID'
-        ? 'Paid'
-        : job.bookingPaymentStatus === 'PENDING'
-          ? 'Awaiting customer payment'
-          : 'Payment failed',
-    ],
-                  ['Customer', job.customer.name],
-                  ['Customer phone', formatPhone(job.customer.phone)],
-                  [
-                    'Technician',
-                    job.technician ? (
-                      <Link href={`/admin/technicians/${job.technician.id}`} className="text-brand-600 hover:text-brand-700">
-                        {job.technician.name}
-                      </Link>
-                    ) : (
-                      <span className="text-slate-400">Not assigned yet</span>
-                    ),
-                  ],
-                  ...(job.technician
-                    ? ([['Technician phone', formatPhone(job.technician.phone)]] as [string, React.ReactNode][])
-                    : []),
-                ]}
-
+                rows={peopleRows}
               />
             </CardBody>
           </Card>
@@ -235,6 +242,14 @@ export function JobDetailView({ id }: { id: string }) {
             <CardBody>
               <Details
                 rows={[
+                  [
+                    'Booking payment',
+                    job.bookingPaymentStatus === 'PAID'
+                      ? 'Paid'
+                      : job.bookingPaymentStatus === 'PENDING'
+                        ? 'Awaiting customer payment'
+                        : 'Payment failed',
+                  ],
                   ['Visit fee', formatMoney(job.visitFee)],
                   [`Fundi commission (${commissionRatePercent}%)`, formatMoney(split.fundi)],
                   ['Technician share', formatMoney(split.technician)],
@@ -247,6 +262,9 @@ export function JobDetailView({ id }: { id: string }) {
                     'Repair settled by',
                     job.settlementMethod ?? <span className="text-slate-400">Not recorded</span>,
                   ],
+                  ...(job.settlementAmount !== undefined
+                    ? ([['Repair settlement amount', formatMoney(job.settlementAmount)]] as [string, React.ReactNode][])
+                    : []),
                 ]}
               />
             </CardBody>
