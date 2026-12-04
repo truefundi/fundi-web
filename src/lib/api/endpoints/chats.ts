@@ -7,7 +7,12 @@ import type {
 import type { JobParty, JobWorkStatus } from '@/types/job';
 import { api, unwrap } from '../client';
 
-type QueryParamValue = string | number | boolean;
+type ConversationPage = {
+  data: BackendConversation[];
+  pagination: {
+    totalPages: number;
+  };
+};
 
 type RawParty = {
   id?: string;

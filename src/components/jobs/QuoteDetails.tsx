@@ -37,6 +37,20 @@ function Lines({ parts, labour }: { parts: QuoteLine[]; labour: number }) {
 export function QuoteDetails({ job }: { job: Job }) {
   const { quote, additionalWork, additionalWorkApproved } = job;
   if (!quote) return null;
+  const quoteTone =
+    job.quoteStatus === 'APPROVED'
+      ? 'success'
+      : job.quoteStatus === 'DECLINED'
+        ? 'danger'
+        : 'warning';
+  const quoteLabel =
+    job.quoteStatus === 'APPROVED'
+      ? 'Approved'
+      : job.quoteStatus === 'DECLINED'
+        ? 'Declined'
+        : job.quoteStatus === 'PENDING'
+          ? 'Awaiting customer'
+          : 'Status unavailable';
 
   return (
     <div className="space-y-6">
@@ -48,7 +62,10 @@ export function QuoteDetails({ job }: { job: Job }) {
       <div>
         <div className="mb-2 flex items-center justify-between">
           <p className="text-sm font-semibold text-slate-900">Quote</p>
-          <span className="text-sm font-semibold text-slate-900">{formatMoney(quoteTotal(quote))}</span>
+          <div className="flex items-center gap-2">
+            <Badge tone={quoteTone}>{quoteLabel}</Badge>
+            <span className="text-sm font-semibold text-slate-900">{formatMoney(quoteTotal(quote))}</span>
+          </div>
         </div>
         <Lines parts={quote.parts} labour={quote.labour} />
       </div>
@@ -58,8 +75,22 @@ export function QuoteDetails({ job }: { job: Job }) {
           <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
             <p className="text-sm font-semibold text-slate-900">Extra work</p>
             <div className="flex items-center gap-2">
-              <Badge tone={additionalWorkApproved ? 'success' : 'warning'}>
-                {additionalWorkApproved ? 'Approved by customer' : 'Not approved'}
+              <Badge
+                tone={
+                  additionalWorkApproved
+                    ? 'success'
+                    : job.additionalWorkStatus === 'DECLINED'
+                      ? 'danger'
+                      : 'warning'
+                }
+              >
+                {additionalWorkApproved
+                  ? 'Approved by customer'
+                  : job.additionalWorkStatus === 'PENDING'
+                    ? 'Awaiting customer'
+                    : job.additionalWorkStatus === 'DECLINED'
+                      ? 'Declined by customer'
+                      : 'Not approved'}
               </Badge>
               <span className="text-sm font-semibold text-slate-900">{formatMoney(additionalTotal(additionalWork))}</span>
             </div>

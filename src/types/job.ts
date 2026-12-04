@@ -145,6 +145,7 @@ export interface JobParty {
   id: string;
   name: string;
   phone: string;
+  email?: string | null;
 }
 
 export interface ActiveJobOffer {
@@ -235,9 +236,12 @@ export interface Job {
   visitFee: number;
   visitPaymentMethod?: PaymentMethod;
   quote?: Quote;
+  quoteStatus?: 'PENDING' | 'APPROVED' | 'DECLINED' | null;
   additionalWork?: AdditionalWork;
   additionalWorkApproved?: boolean;
+  additionalWorkStatus?: 'PENDING' | 'APPROVED' | 'DECLINED' | null;
   settlementMethod?: SettlementMethod;
+  settlementAmount?: number;
   rating?: Rating;
   completedAt?: string;
   cancellationReason?: string;

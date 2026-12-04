@@ -196,7 +196,7 @@ function getEffectiveStatus(doc: TechnicianDocumentRecord): DocumentReviewStatus
     overrideNote?: string,
   ) {
     const currentEffective = getEffectiveStatus(doc);
-    if (nextStatus === 'ACCEPTED' && (doc.status === 'ACCEPTED' || currentEffective === 'ACCEPTED')) {
+    if (nextStatus === 'ACCEPTED' && doc.status === 'ACCEPTED') {
       toast(`${doc.title} is already approved`);
       return;
     }
@@ -351,7 +351,7 @@ function getEffectiveStatus(doc: TechnicianDocumentRecord): DocumentReviewStatus
 
             {docList.map((item) => {
               const currentStatus = getEffectiveStatus(item);
-              const isAccepted = currentStatus === 'ACCEPTED';
+              const isAccepted = item.status === 'ACCEPTED';
               return (
                 <div key={item.id} className="rounded-lg border border-slate-200 p-4">
                   <div className="flex flex-wrap items-start justify-between gap-3">
