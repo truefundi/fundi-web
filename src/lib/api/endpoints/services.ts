@@ -56,9 +56,9 @@ const buildPayload = (input: ServiceInput, includeStatus: boolean) => {
 };
 
 export const servicesApi = {
-  async list(): Promise<Service[]> {
+  async list(signal?: AbortSignal): Promise<Service[]> {
     const result = await unwrap<BackendService[]>(
-      api.get('/catalog/admin/services'),
+      api.get('/catalog/admin/services', { signal }),
     );
     return (result ?? []).map(mapService);
   },
@@ -79,5 +79,23 @@ export const servicesApi = {
 
   async remove(id: string): Promise<void> {
     await unwrap(api.delete(`/catalog/services/${id}`));
+  },
+};
+export interface PublicCatalogService {
+  id: string;
+  name: string;
+  slug?: string;
+  description?: string | null;
+  bookingFee: number;
+  sosBookingFee?: number | null;
+  customerBookingFee?: number | null;
+}
+
+export const publicCatalogApi = {
+  async listServices(): Promise<PublicCatalogService[]> {
+    const response = await unwrap<PublicCatalogService[]>(
+      api.get('/catalog/services'),
+    );
+    return Array.isArray(response) ? response : [];
   },
 };

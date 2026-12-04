@@ -5,9 +5,19 @@
  */
 export type JobPriority = 'LOW' | 'NORMAL' | 'HIGH' | 'URGENT';
 
+export type JobRequestType = 'NORMAL' | 'SOS';
+
 export const JOB_PRIORITIES: JobPriority[] = ['LOW', 'NORMAL', 'HIGH', 'URGENT'];
 
 export type BookingPaymentStatus = 'PENDING' | 'PAID' | 'FAILED';
+export type JobCooperationStatus = 'PENDING' | 'CONFIRMED';
+export type JobWorkStatus =
+  | 'PENDING'
+  | 'HEADING_TO_LOCATION'
+  | 'ARRIVED'
+  | 'IN_PROGRESS'
+  | 'ON_HOLD'
+  | 'COMPLETED';
 
 export const JOB_PRIORITY_LABEL: Record<JobPriority, string> = {
   LOW: 'Low',
@@ -73,7 +83,11 @@ export const JOB_GROUP_LABEL: Record<JobGroup, string> = {
   disputed: 'Disputed',
 };
 
-export function jobGroup(status: JobStatus): JobGroup {
+export function jobGroup(jobOrStatus: Job | Pick<Job, 'status' | 'dispute'> | JobStatus): JobGroup {
+  const status = typeof jobOrStatus === 'string' ? jobOrStatus : jobOrStatus.status;
+  const dispute = typeof jobOrStatus === 'string' ? undefined : jobOrStatus.dispute;
+
+  if (dispute && !dispute.resolution) return 'disputed';
   if (status === 'OPEN') return 'matching';
   if (status === 'COMPLETED') return 'completed';
   if (status === 'CANCELLED' || status === 'FAILED') return 'cancelled';
@@ -108,12 +122,14 @@ export interface AdditionalWork {
 
 export interface Rating {
   overall: number;
-  quality: number;
-  professionalism: number;
-  arrival: number;
-  communication: number;
-  value: number;
+  quality?: number | null;
+  professionalism?: number | null;
+  arrival?: number | null;
+  communication?: number | null;
+  value?: number | null;
   comment: string;
+  responses?: { item: string; score: number }[];
+  ratedAt?: string | null;
 }
 
 export interface JobEvent {
@@ -132,6 +148,14 @@ export interface JobParty {
   email?: string | null;
 }
 
+export interface ActiveJobOffer {
+  id: string;
+  status: string;
+  technicianId: string;
+  technicianName: string;
+  expiresAt?: string;
+}
+
 /** Which account type the admin is creating a job for. */
 export type JobRequestParty = 'customer' | 'technician';
 
@@ -144,7 +168,9 @@ export interface JobInput {
   longitude?: number;
   offeredAmount?: number;
   partyType?: JobRequestParty;
+  requestType?: JobRequestType;
   service: string;
+  otherServiceName?: string;
   problem: string;
   urgency: Urgency;
   location: string;
@@ -188,7 +214,13 @@ export interface Job {
   location: string;
   customer: JobParty;
   technician?: JobParty;
+  activeOffer?: ActiveJobOffer | null;
   status: JobStatus;
+  cooperationStatus?: JobCooperationStatus;
+  workStatus?: JobWorkStatus;
+  workStatusBeforeHold?: JobWorkStatus | null;
+  workStatusReason?: string;
+  assignedAt?: string;
 
   /** Booking payment is separate from the job lifecycle status. */
   bookingPaymentStatus: BookingPaymentStatus;
@@ -217,3 +249,13 @@ export interface Job {
   dispute?: Dispute;
   events: JobEvent[];
 }
+
+/** A list row is deliberately not assignable to a complete job detail record. */
+export type JobListItem = Pick<Job,
+  'id' | 'reference' | 'service' | 'problem' | 'urgency' | 'location' |
+  'customer' | 'technician' | 'status' | 'bookingPaymentStatus' | 'bookingFee' |
+  'currency' | 'createdAt' | 'updatedAt' | 'completedAt' | 'latitude' |
+  'longitude' | 'offeredAmount' | 'visitFee'
+> & {
+  dispute: { id: string; resolvedAt: string | null } | null;
+};

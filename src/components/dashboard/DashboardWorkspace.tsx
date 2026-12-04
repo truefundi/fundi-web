@@ -26,6 +26,7 @@ import type { ReactNode } from "react";
 import {
   useDashboardActivityStream,
   useDashboardAnalytics,
+  useDashboardSectionPrefetch,
 } from "@/hooks/useDashboard";
 import { useServices } from "@/hooks/useServices";
 import { formatRelative } from "@/lib/utils";
@@ -1029,18 +1030,33 @@ function DataTable({
   headers,
   rows,
   emptyText = "No data in this period.",
+  loading = false,
 }: {
   title: string;
   description: string;
   headers: string[];
   rows: Array<Array<string | number>>;
   emptyText?: string;
+  loading?: boolean;
 }) {
   return (
     <Card>
       <CardHeader title={title} description={description} />
       <div className="overflow-x-auto">
-        {rows.length ? (
+        {loading ? (
+          <div className="divide-y divide-slate-100" role="status" aria-label="Loading">
+            {Array.from({ length: 4 }, (_, rowIndex) => (
+              <div key={rowIndex} className="flex gap-4 px-5 py-3.5">
+                {headers.map((header) => (
+                  <span
+                    key={header}
+                    className="h-4 flex-1 animate-pulse rounded bg-slate-200"
+                  />
+                ))}
+              </div>
+            ))}
+          </div>
+        ) : rows.length ? (
           <table className="min-w-full divide-y divide-slate-200 text-sm">
             <thead className="bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500">
               <tr>
@@ -1140,7 +1156,15 @@ export function DashboardWorkspace() {
   }, [compare, filters, from, month, period, serviceCategoryId, to, year]);
 
   const query = queryState.query;
+  const prefetchSection = useDashboardSectionPrefetch(query);
   const analytics = useDashboardAnalytics(query, queryState.ready, section);
+  const refreshableQueries = [
+    analytics.overview,
+    analytics.trends,
+    analytics.breakdowns,
+    ...(section === "quality" ? [analytics.topTechnicians] : []),
+    ...(section === "operations" ? [analytics.activity] : []),
+  ];
   const activityConnected = useDashboardActivityStream(query);
   const services = useServices();
   const overview = analytics.overview.data;
@@ -1389,7 +1413,7 @@ export function DashboardWorkspace() {
                 className="inline-flex items-center gap-1 font-medium text-brand-600 hover:text-brand-700"
                 onClick={() =>
                   void Promise.all(
-                    Object.values(analytics).map((queryResult) =>
+                    refreshableQueries.map((queryResult) =>
                       queryResult.refetch(),
                     ),
                   )
@@ -1589,6 +1613,8 @@ export function DashboardWorkspace() {
             aria-selected={section === id}
             aria-controls={`dashboard-panel-${id}`}
             onClick={() => setSection(id)}
+            onMouseEnter={() => prefetchSection(id)}
+            onFocus={() => prefetchSection(id)}
             className={`inline-flex shrink-0 items-center gap-2 rounded-lg px-4 py-2.5 text-sm font-semibold transition-colors ${
               section === id
                 ? "bg-brand-600 text-white shadow-sm"
@@ -1661,6 +1687,7 @@ export function DashboardWorkspace() {
         </section>
 
         {section === "overview" && (
+          <div className="space-y-6">
           <div className="grid gap-6 xl:grid-cols-2">
             <TrendChart
               title="Platform activity"
@@ -1670,6 +1697,13 @@ export function DashboardWorkspace() {
                 "jobs.created",
                 "jobs.completed",
               ])}
+              interval={trends?.interval ?? "day"}
+              loading={trendLoading}
+            />
+            <TrendChart
+              title="Chat messages"
+              description="Messages created over the selected period"
+              series={filteredTrend(["chat.messages"])}
               interval={trends?.interval ?? "day"}
               loading={trendLoading}
             />
@@ -1699,6 +1733,45 @@ export function DashboardWorkspace() {
               loading={breakdownLoading}
             />
           </div>
+          <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h3 className="text-base font-semibold text-slate-900">Live conversations</h3>
+                <p className="text-sm text-slate-500">
+                  Monitor active client-technician chats and open a conversation to intervene.
+                </p>
+              </div>
+              <Link
+                href="/admin/chats"
+                className="inline-flex items-center rounded-lg bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-slate-800"
+              >
+                Open live chats
+              </Link>
+            </div>
+            <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              <div className="rounded-lg border border-slate-100 bg-slate-50 p-3">
+                <p className="text-xs font-medium text-slate-500">Total conversations</p>
+                <p className="mt-1 text-xl font-semibold text-slate-900">
+                  {sumCounts(overview?.conversations ?? [])}
+                </p>
+              </div>
+              {(overview?.conversations ?? []).map((row, idx) => {
+                const entry = row as Record<string, unknown>;
+                const label = String(entry.status ?? entry.label ?? entry.name ?? `Status ${idx + 1}`);
+                const count = Number(entry.count ?? 0);
+                return (
+                  <div
+                    key={`${label}-${idx}`}
+                    className="rounded-lg border border-slate-100 bg-slate-50 p-3"
+                  >
+                    <p className="text-xs font-medium text-slate-500">{displayEnum(label)}</p>
+                    <p className="mt-1 text-xl font-semibold text-slate-900">{count}</p>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
         )}
 
         {section === "jobs" && (
@@ -1742,6 +1815,7 @@ export function DashboardWorkspace() {
                     row.count,
                   ],
                 )}
+                loading={analytics.overview.isPending}
               />
             </div>
           </div>
@@ -1781,6 +1855,7 @@ export function DashboardWorkspace() {
                 money(row.amount),
               ])}
               emptyText="No payments were recorded in this period."
+              loading={breakdownLoading}
             />
           </div>
         )}
@@ -1829,11 +1904,8 @@ export function DashboardWorkspace() {
                   technician.completedJobs,
                   technician.averageRating?.toFixed(2) ?? "—",
                 ])}
-                emptyText={
-                  analytics.topTechnicians.isPending
-                    ? "Loading technician rankings…"
-                    : "No completed jobs in this period."
-                }
+                emptyText="No completed jobs in this period."
+                loading={analytics.topTechnicians.isPending}
               />
             </div>
             <DataTable
@@ -1844,6 +1916,7 @@ export function DashboardWorkspace() {
                 breakdowns?.catalog.servicesByCategoryAndStatus ?? [],
                 (row) => row.category.name ?? "Uncategorized",
               ).map((row) => [row.label, row.value])}
+              loading={breakdownLoading}
             />
           </div>
         )}
@@ -1925,6 +1998,7 @@ export function DashboardWorkspace() {
                   sumCounts(overview?.technicianDocuments ?? []),
                 ],
               ]}
+              loading={analytics.overview.isPending}
             />
             <div className="grid gap-6 xl:grid-cols-2">
               <VerificationQueue />

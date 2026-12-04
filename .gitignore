@@ -12,6 +12,7 @@ node_modules/
 
 # Next.js build outputs
 .next/
+.next-prod/
 out/
 dist/
 build/

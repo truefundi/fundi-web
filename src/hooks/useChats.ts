@@ -15,12 +15,55 @@ export function useChats(query: ConversationQuery) {
   const { user } = useAuth();
   return useQuery({
     queryKey: chatKeys.list(query, user?.id),
-    queryFn: () => chatsApi.list(query),
+    queryFn: ({ signal }) => chatsApi.list(query, user?.id, signal),
     placeholderData: keepPreviousData,
   });
 }
 
-export function useChat(id: string) {
+export function useChat(id: string, refetchInterval?: number) {
   const { user } = useAuth();
-  return useQuery({ queryKey: chatKeys.detail(id, user?.id), queryFn: () => chatsApi.get(id) });
+  return useQuery({
+    queryKey: chatKeys.detail(id, user?.id),
+    queryFn: ({ signal }) => chatsApi.get(id, user?.id, signal),
+    refetchInterval,
+  });
+}
+
+export function useSendChatMessage() {
+  const { user } = useAuth();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, text }: { id: string; text: string }) => {
+      if (!user) throw new Error('Sign in again to continue.');
+      return chatsApi.sendMessage(id, text, user.id, user.email);
+    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: chatKeys.all }),
+  });
+}
+
+export function useJoinChat() {
+  const { user } = useAuth();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => {
+      if (!user) throw new Error('Sign in again to continue.');
+      return chatsApi.join(id, user.id);
+    },
+    onSuccess: (_data, id) => {
+      queryClient.invalidateQueries({ queryKey: chatKeys.all });
+      queryClient.invalidateQueries({ queryKey: ['chats', 'detail', id] });
+    },
+  });
+}
+
+export function useLeaveChat() {
+  const { user } = useAuth();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => {
+      if (!user) throw new Error('Sign in again to continue.');
+      return chatsApi.leave(id, user.id);
+    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: chatKeys.all }),
+  });
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Plus, Users, ShieldCheck, UserCheck, Wrench } from "lucide-react";
 import { USER_ROLES, USER_ROLE_LABELS, type UserRole } from "@/types/user";
 import {
@@ -12,12 +12,12 @@ import {
   Avatar,
   Button,
   Card,
-  ChipGroup,
   EmptyState,
   ErrorState,
   PageHeader,
   Pagination,
   SearchInput,
+  Select,
   Table,
   TableSkeleton,
   Td,
@@ -36,6 +36,62 @@ import {
 
 const FILTER_KEYS = ["search", "role", "status"] as const;
 const STAFF_ROLES: UserRole[] = ["SUPER_ADMIN", "ADMIN", "ACCOUNTANT"];
+type RoleFilterValue = "CUSTOMER" | "TECHNICIAN" | "STAFF";
+
+const DROPDOWN_ROLE_OPTIONS: { value: RoleFilterValue; label: string }[] = [
+  { value: "CUSTOMER", label: USER_ROLE_LABELS.CUSTOMER ?? "Customer" },
+  { value: "TECHNICIAN", label: USER_ROLE_LABELS.TECHNICIAN ?? "Technician" },
+  { value: "STAFF", label: "Staff" },
+];
+
+function isStaffRole(role: string | undefined): role is UserRole {
+  return Boolean(role && STAFF_ROLES.includes(role as UserRole));
+}
+
+function StatCard({
+  label,
+  value,
+  icon,
+  iconClassName,
+  active = false,
+  onClick,
+}: {
+  label: string;
+  value: string | number;
+  icon: ReactNode;
+  iconClassName: string;
+  active?: boolean;
+  onClick?: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={active}
+      className="group w-full rounded-xl text-left transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
+    >
+      <Card
+        className={cn(
+          "flex cursor-pointer items-center justify-between gap-3 p-4 transition-colors sm:p-5",
+          "hover:border-slate-300 hover:bg-slate-50/70",
+          active && "border-brand-500 bg-brand-50/40 ring-1 ring-brand-500",
+        )}
+      >
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-xs font-medium uppercase tracking-wider text-slate-500 group-hover:text-slate-700">
+            {label}
+          </p>
+          <p className="mt-1 text-xl font-semibold tabular-nums text-slate-900 sm:text-2xl">
+            {value}
+          </p>
+        </div>
+        <div className={cn("shrink-0 rounded-xl p-2.5 sm:p-3", iconClassName)}>
+          {icon}
+        </div>
+      </Card>
+    </button>
+  );
+}
 
 export function UsersView() {
   const { values, page, setParams } = useUrlFilters(FILTER_KEYS);
@@ -44,28 +100,74 @@ export function UsersView() {
   const debouncedSearch = useDebouncedValue(search);
 
   useEffect(() => {
-    if (debouncedSearch !== (values.search ?? ""))
+    if (debouncedSearch !== (values.search ?? "")) {
       setParams({ search: debouncedSearch });
+    }
   }, [debouncedSearch, values.search, setParams]);
 
-  const role = USER_ROLES.find((candidate) => candidate === values.role);
+  const roleFilter: RoleFilterValue | undefined =
+    values.role === "STAFF" || isStaffRole(values.role)
+      ? "STAFF"
+      : values.role === "CUSTOMER" || values.role === "TECHNICIAN"
+        ? values.role
+        : undefined;
+
+  const apiRole: UserRole | undefined =
+    roleFilter === "CUSTOMER" || roleFilter === "TECHNICIAN"
+      ? roleFilter
+      : undefined;
+
   const status = ACCOUNT_STATUSES.find(
     (candidate) => candidate === values.status,
   );
 
+  // Main table query
   const { data, isLoading, isError, error, refetch, isFetching } = useUsers({
     search: values.search,
-    role,
+    role: apiRole,
     status,
     page,
-    pageSize: DEFAULT_PAGE_SIZE,
+    pageSize: roleFilter === "STAFF" ? 100 : DEFAULT_PAGE_SIZE,
   });
-  const updateStatus = useUpdateUserStatus();
-  const hasFilters = Boolean(values.search || role || status);
 
-  const items = data?.items ?? [];
+  // Unfiltered totals per role so summary cards stay accurate and constant
+  const allUsersQuery = useUsers({ page: 1, pageSize: 1 });
+  const customersQuery = useUsers({ role: "CUSTOMER", page: 1, pageSize: 1 });
+  const techniciansQuery = useUsers({ role: "TECHNICIAN", page: 1, pageSize: 1 });
+  const superAdminsQuery = useUsers({ role: "SUPER_ADMIN", page: 1, pageSize: 1 });
+  const adminsQuery = useUsers({ role: "ADMIN", page: 1, pageSize: 1 });
+  const accountantsQuery = useUsers({ role: "ACCOUNTANT", page: 1, pageSize: 1 });
+
+  const updateStatus = useUpdateUserStatus();
+  const hasFilters = Boolean(values.search || roleFilter || status);
+
+  const rawItems = data?.items ?? [];
+  const items =
+    roleFilter === "STAFF"
+      ? rawItems.filter((u) => isStaffRole(u.role))
+      : rawItems;
+
   const activePage = data?.page ?? page;
   const activePageSize = data?.pageSize ?? DEFAULT_PAGE_SIZE;
+
+  const isSummaryLoading =
+    allUsersQuery.isLoading ||
+    customersQuery.isLoading ||
+    techniciansQuery.isLoading ||
+    superAdminsQuery.isLoading ||
+    adminsQuery.isLoading ||
+    accountantsQuery.isLoading;
+
+  const totalUsersCount = allUsersQuery.data?.total ?? 0;
+  const customerCount = customersQuery.data?.total ?? 0;
+  const technicianCount = techniciansQuery.data?.total ?? 0;
+  const staffCount =
+    (superAdminsQuery.data?.total ?? 0) +
+    (adminsQuery.data?.total ?? 0) +
+    (accountantsQuery.data?.total ?? 0);
+
+  const displayTotal =
+    roleFilter === "STAFF" ? staffCount : data?.total ?? items.length;
 
   return (
     <>
@@ -74,101 +176,139 @@ export function UsersView() {
         description="View and manage all system user accounts, customers, technicians, and staff."
         actions={
           <Button onClick={() => setIsAddUserOpen(true)}>
-            <Plus className="h-4 w-4 mr-2" />
+            <Plus className="mr-2 h-4 w-4" />
             Add user
           </Button>
         }
       />
 
-      {/* Responsive Summary Cards Grid */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4 mb-6">
-        <Card className="p-4 flex items-center justify-between">
-          <div>
-            <p className="text-xs font-medium uppercase tracking-wider text-slate-500">
-              Total Users
-            </p>
-            <p className="mt-1 text-2xl font-semibold text-slate-900">
-              {isLoading ? "..." : data?.total ?? 0}
-            </p>
-          </div>
-          <div className="rounded-xl bg-brand-50 p-3 text-brand-600">
-            <Users className="h-6 w-6" />
-          </div>
-        </Card>
-
-        <Card className="p-4 flex items-center justify-between">
-          <div>
-            <p className="text-xs font-medium uppercase tracking-wider text-slate-500">
-              Customers
-            </p>
-            <p className="mt-1 text-2xl font-semibold text-slate-900">
-              {isLoading
-                ? "..."
-                : items.filter((u) => u.role === "CUSTOMER").length}
-            </p>
-          </div>
-          <div className="rounded-xl bg-blue-50 p-3 text-blue-600">
-            <UserCheck className="h-6 w-6" />
-          </div>
-        </Card>
-
-        <Card className="p-4 flex items-center justify-between">
-          <div>
-            <p className="text-xs font-medium uppercase tracking-wider text-slate-500">
-              Technicians
-            </p>
-            <p className="mt-1 text-2xl font-semibold text-slate-900">
-              {isLoading
-                ? "..."
-                : items.filter((u) => u.role === "TECHNICIAN").length}
-            </p>
-          </div>
-          <div className="rounded-xl bg-amber-50 p-3 text-amber-600">
-            <Wrench className="h-6 w-6" />
-          </div>
-        </Card>
-
-        <Card className="p-4 flex items-center justify-between">
-          <div>
-            <p className="text-xs font-medium uppercase tracking-wider text-slate-500">
-              All Staff
-            </p>
-            <p className="mt-1 text-2xl font-semibold text-slate-900">
-              {isLoading
-                ? "..."
-                : items.filter((u) =>
-                    STAFF_ROLES.includes(u.role as UserRole),
-                  ).length}
-            </p>
-          </div>
-          <div className="rounded-xl bg-purple-50 p-3 text-purple-600">
-            <ShieldCheck className="h-6 w-6" />
-          </div>
-        </Card>
+      {/* Responsive & Interactive Summary Cards Grid */}
+      <div className="mb-6 grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4 xl:grid-cols-4">
+        <StatCard
+          label="Total Users"
+          value={isSummaryLoading ? "..." : totalUsersCount}
+          active={!roleFilter}
+          onClick={() => setParams({ role: undefined })}
+          icon={<Users className="h-5 w-5 sm:h-6 sm:w-6" />}
+          iconClassName="bg-brand-50 text-brand-600"
+        />
+        <StatCard
+          label="Customers"
+          value={isSummaryLoading ? "..." : customerCount}
+          active={roleFilter === "CUSTOMER"}
+          onClick={() =>
+            setParams({
+              role: roleFilter === "CUSTOMER" ? undefined : "CUSTOMER",
+            })
+          }
+          icon={<UserCheck className="h-5 w-5 sm:h-6 sm:w-6" />}
+          iconClassName="bg-blue-50 text-blue-600"
+        />
+        <StatCard
+          label="Technicians"
+          value={isSummaryLoading ? "..." : technicianCount}
+          active={roleFilter === "TECHNICIAN"}
+          onClick={() =>
+            setParams({
+              role: roleFilter === "TECHNICIAN" ? undefined : "TECHNICIAN",
+            })
+          }
+          icon={<Wrench className="h-5 w-5 sm:h-6 sm:w-6" />}
+          iconClassName="bg-amber-50 text-amber-600"
+        />
+        <StatCard
+          label="All Staff"
+          value={isSummaryLoading ? "..." : staffCount}
+          active={roleFilter === "STAFF"}
+          onClick={() =>
+            setParams({
+              role: roleFilter === "STAFF" ? undefined : "STAFF",
+            })
+          }
+          icon={<ShieldCheck className="h-5 w-5 sm:h-6 sm:w-6" />}
+          iconClassName="bg-purple-50 text-purple-600"
+        />
       </div>
 
-      <div className="mb-4 space-y-3">
-        <ChipGroup
-          label="Role"
-          options={USER_ROLES}
-          value={role}
-          onChange={(value) => setParams({ role: value })}
-          getLabel={(value) => USER_ROLE_LABELS[value as UserRole] ?? value}
+      {/* Search & Dropdown Filters */}
+      <div className="mb-4 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+        <SearchInput
+          value={search}
+          onChange={setSearch}
+          placeholder="Search by name, phone or email"
+          className="w-full lg:w-96"
         />
-        <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
-          <SearchInput
-            value={search}
-            onChange={setSearch}
-            placeholder="Search by name, phone or email"
-            className="lg:w-96"
-          />
-          <ChipGroup
-            label="Status"
-            options={ACCOUNT_STATUSES}
-            value={status}
-            onChange={(value) => setParams({ status: value })}
-            getLabel={(value: AccountStatus) => ACCOUNT_STATUS_LABEL[value]}
-          />
+
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="flex flex-1 items-center gap-2 sm:flex-initial">
+            <label
+              htmlFor="users-role-filter"
+              className="shrink-0 text-xs font-semibold uppercase tracking-wider text-slate-500"
+            >
+              Role
+            </label>
+            <Select
+              id="users-role-filter"
+              value={roleFilter ?? ""}
+              onChange={(e) =>
+                setParams({
+                  role: (e.target.value || undefined) as
+                    | RoleFilterValue
+                    | undefined,
+                })
+              }
+              className="w-full min-w-[155px] sm:w-auto"
+            >
+              <option value="">All Roles</option>
+              {DROPDOWN_ROLE_OPTIONS.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.label}
+                </option>
+              ))}
+            </Select>
+          </div>
+
+          <div className="flex flex-1 items-center gap-2 sm:flex-initial">
+            <label
+              htmlFor="users-status-filter"
+              className="shrink-0 text-xs font-semibold uppercase tracking-wider text-slate-500"
+            >
+              Status
+            </label>
+            <Select
+              id="users-status-filter"
+              value={status ?? ""}
+              onChange={(e) =>
+                setParams({
+                  status: (e.target.value || undefined) as
+                    | AccountStatus
+                    | undefined,
+                })
+              }
+              className="w-full min-w-[145px] sm:w-auto"
+            >
+              <option value="">All Statuses</option>
+              {ACCOUNT_STATUSES.map((s) => (
+                <option key={s} value={s}>
+                  {ACCOUNT_STATUS_LABEL[s]}
+                </option>
+              ))}
+            </Select>
+          </div>
+
+          {hasFilters && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => {
+                setSearch("");
+                setParams({ search: "", role: undefined, status: undefined });
+              }}
+            >
+              Clear
+            </Button>
+          )}
         </div>
       </div>
 
@@ -209,7 +349,8 @@ export function UsersView() {
                   <TableSkeleton columns={7} />
                 ) : (
                   items.map((user, index) => {
-                    const rowNumber = (activePage - 1) * activePageSize + index + 1;
+                    const rowNumber =
+                      (activePage - 1) * activePageSize + index + 1;
 
                     return (
                       <Tr key={`${user.role}-${user.id}`}>
@@ -232,7 +373,7 @@ export function UsersView() {
                             {user.email ?? "No email"}
                           </p>
                         </Td>
-                        <Td className="text-slate-600 font-medium">
+                        <Td className="font-medium text-slate-600">
                           {USER_ROLE_LABELS[
                             user.role as keyof typeof USER_ROLE_LABELS
                           ] ?? user.role}
@@ -266,8 +407,10 @@ export function UsersView() {
             {data && (
               <Pagination
                 page={data.page}
-                pageSize={data.pageSize}
-                total={data.total}
+                pageSize={
+                  roleFilter === "STAFF" ? items.length || data.pageSize : data.pageSize
+                }
+                total={displayTotal}
                 onPageChange={(nextPage) => setParams({ page: nextPage })}
               />
             )}
