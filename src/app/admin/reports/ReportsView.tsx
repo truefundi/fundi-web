@@ -1,11 +1,12 @@
-"use client";
+﻿"use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
+  ChevronLeft,
+  ChevronRight,
   FileSpreadsheet,
   FileText,
   RotateCcw,
-  Table as TableIcon,
 } from "lucide-react";
 import * as XLSX from "xlsx";
 import jsPDF from "jspdf";
@@ -25,19 +26,22 @@ import {
 import { useJobs } from "@/hooks/useJobs";
 import { usePayments } from "@/hooks/usePayments";
 import { useUsers } from "@/hooks/useUsers";
-import { formatDate, formatPhone } from "@/lib/utils";
+import { formatPhone } from "@/lib/utils";
 import { USER_ROLE_LABELS } from "@/types/user";
 
 export type ReportCategory =
   | "customers"
   | "jobs"
   | "technicians"
+  | "staff"
   | "payments"
-  | "other";
+  | "users";
 
 export interface ReportRow {
   [column: string]: string | number;
 }
+
+const PAGE_SIZE = 20;
 
 const REPORT_CATEGORIES: {
   value: ReportCategory;
@@ -60,16 +64,31 @@ const REPORT_CATEGORIES: {
     description: "Technician accounts, account status, and registration dates.",
   },
   {
+    value: "staff",
+    label: "Staff",
+    description: "Staff and admin accounts, roles, account status, and registration dates.",
+  },
+  {
     value: "payments",
     label: "Payments",
     description: "Payment records, providers/references, amounts, and statuses.",
   },
   {
-    value: "other",
-    label: "Other (All Users)",
+    value: "users",
+    label: "All Users",
     description: "All system user accounts across customers, technicians, and staff.",
   },
 ];
+
+function formatReportDate(value: string | Date | undefined | null): string {
+  if (!value) return "N/A";
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return "N/A";
+  const day = String(d.getDate()).padStart(2, "0");
+  const month = String(d.getMonth() + 1).padStart(2, "0");
+  const year = d.getFullYear();
+  return `${day}/${month}/${year}`;
+}
 
 function withinDateRange(
   dateValue: string | Date | undefined | null,
@@ -82,6 +101,32 @@ function withinDateRange(
   if (Number.isNaN(ts)) return false;
   if (dateFrom && ts < new Date(`${dateFrom}T00:00:00`).getTime()) return false;
   if (dateTo && ts > new Date(`${dateTo}T23:59:59.999`).getTime()) return false;
+  return true;
+}
+
+function matchesExpectedRole(
+  rawRole: unknown,
+  roleLabel: string,
+  category: ReportCategory,
+): boolean {
+  if (category === "users") return true;
+  const normalizedRole = String(rawRole ?? "").toUpperCase();
+  const normalizedLabel = roleLabel.toUpperCase();
+
+  if (category === "customers") {
+    return normalizedRole === "CUSTOMER" || normalizedLabel === "CUSTOMER";
+  }
+  if (category === "technicians") {
+    return normalizedRole === "TECHNICIAN" || normalizedLabel === "TECHNICIAN";
+  }
+  if (category === "staff") {
+    return (
+      normalizedRole !== "CUSTOMER" &&
+      normalizedRole !== "TECHNICIAN" &&
+      normalizedLabel !== "CUSTOMER" &&
+      normalizedLabel !== "TECHNICIAN"
+    );
+  }
   return true;
 }
 
@@ -118,7 +163,7 @@ function exportToPdf(
   });
 
   doc.setFontSize(14);
-  doc.text(`Fundi Admin — ${title}`, 40, 40);
+  doc.text(`Fundi Admin - ${title}`, 40, 40);
 
   doc.setFontSize(9);
   doc.setTextColor(100);
@@ -145,13 +190,19 @@ export function ReportsView() {
   const [search, setSearch] = useState("");
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
+  const [page, setPage] = useState(1);
+
+  useEffect(() => {
+    setPage(1);
+  }, [category, search, dateFrom, dateTo]);
 
   const trimmedSearch = search.trim() || undefined;
 
   const isUserCategory =
     category === "customers" ||
     category === "technicians" ||
-    category === "other";
+    category === "staff" ||
+    category === "users";
 
   const userRole =
     category === "customers"
@@ -165,7 +216,7 @@ export function ReportsView() {
       role: userRole,
       search: trimmedSearch,
       page: 1,
-      pageSize: 200,
+      pageSize: 100,
     },
     isUserCategory,
   );
@@ -173,109 +224,120 @@ export function ReportsView() {
   const jobsQuery = useJobs({
     search: trimmedSearch,
     page: 1,
-    pageSize: 200,
+    pageSize: 100,
   });
 
-const paymentsQuery = usePayments(
+  const paymentsQuery = usePayments(
     {
       search: trimmedSearch,
       page: 1,
     },
     category === "payments",
   );
-  
+
   const activeCategoryMeta =
     REPORT_CATEGORIES.find((c) => c.value === category) ?? REPORT_CATEGORIES[0];
 
-  const { columns, rows, totalAmount, isLoading, isError, errorMessage } =
-    useMemo<{
-      columns: string[];
-      rows: ReportRow[];
-      totalAmount: number | null;
-      isLoading: boolean;
-      isError: boolean;
-      errorMessage?: string;
-    }>(() => {
-      if (isUserCategory) {
-        const items = usersQuery.data?.items ?? [];
-        const filtered = items.filter((u) =>
-          withinDateRange(u.createdAt, dateFrom, dateTo),
+  const {
+    columns,
+    allRows,
+    paginatedRows,
+    totalPages,
+    totalAmount,
+    isLoading,
+    isError,
+    errorMessage,
+  } = useMemo<{
+    columns: string[];
+    allRows: ReportRow[];
+    paginatedRows: ReportRow[];
+    totalPages: number;
+    totalAmount: number | null;
+    isLoading: boolean;
+    isError: boolean;
+    errorMessage?: string;
+  }>(() => {
+    let cols: string[] = [];
+    let mapped: ReportRow[] = [];
+    let amountSum: number | null = null;
+    let loading = false;
+    let errored = false;
+    let errMsg: string | undefined;
+
+    if (isUserCategory) {
+      const items = usersQuery.data?.items ?? [];
+      const filtered = items.filter((u) => {
+        const roleLabel =
+          USER_ROLE_LABELS[u.role as keyof typeof USER_ROLE_LABELS] ?? u.role;
+        return (
+          matchesExpectedRole(u.role, roleLabel, category) &&
+          withinDateRange(u.createdAt, dateFrom, dateTo)
         );
+      });
 
-        const cols = ["Name", "Phone", "Email", "Role", "Status", "Joined"];
-        const mapped: ReportRow[] = filtered.map((u) => ({
-          Name: u.name,
-          Phone: formatPhone(u.phone) || "No phone",
-          Email: u.email ?? "No email",
-          Role:
-            USER_ROLE_LABELS[u.role as keyof typeof USER_ROLE_LABELS] ?? u.role,
-          Status: u.status,
-          Joined: formatDate(u.createdAt),
-        }));
+      cols = ["#", "Name", "Phone", "Email", "Role", "Status", "Joined"];
+      mapped = filtered.map((u, index) => ({
+        "#": index + 1,
+        Name: u.name,
+        Phone: formatPhone(u.phone) || "No phone",
+        Email: u.email ?? "No email",
+        Role:
+          USER_ROLE_LABELS[u.role as keyof typeof USER_ROLE_LABELS] ?? u.role,
+        Status: u.status,
+        Joined: formatReportDate(u.createdAt),
+      }));
 
-        return {
-          columns: cols,
-          rows: mapped,
-          totalAmount: null,
-          isLoading: usersQuery.isLoading,
-          isError: usersQuery.isError,
-          errorMessage: usersQuery.error?.message,
-        };
-      }
+      loading = usersQuery.isLoading;
+      errored = usersQuery.isError;
+      errMsg = usersQuery.error?.message;
+    } else if (category === "jobs") {
+      const items = jobsQuery.data?.items ?? [];
+      const filtered = items.filter((job) => {
+        const rec = job as unknown as Record<string, unknown>;
+        const created = (rec.createdAt ?? rec.scheduledAt) as
+          | string
+          | undefined;
+        return withinDateRange(created, dateFrom, dateTo);
+      });
 
-      if (category === "jobs") {
-        const items = jobsQuery.data?.items ?? [];
-        const filtered = items.filter((job) => {
-          const rec = job as unknown as Record<string, unknown>;
-          const created = (rec.createdAt ?? rec.scheduledAt) as
-            | string
-            | undefined;
-          return withinDateRange(created, dateFrom, dateTo);
-        });
+      cols = [
+        "#",
+        "Job ID",
+        "Service / Title",
+        "Customer",
+        "Technician",
+        "Status",
+        "Date",
+      ];
 
-        const cols = [
-          "Job ID",
-          "Service / Title",
-          "Customer",
-          "Technician",
-          "Status",
-          "Date",
-        ];
-
-        const mapped: ReportRow[] = filtered.map((job) => {
-          const rec = job as unknown as Record<string, unknown>;
-          const customerObj = rec.customer as Record<string, unknown> | undefined;
-          const techObj = rec.technician as Record<string, unknown> | undefined;
-
-          return {
-            "Job ID": String(rec.code ?? rec.reference ?? job.id),
-            "Service / Title": String(
-              rec.title ?? rec.serviceName ?? rec.categoryName ?? "Service Job",
-            ),
-            Customer: String(
-              rec.customerName ?? customerObj?.name ?? "N/A",
-            ),
-            Technician: String(
-              rec.technicianName ?? techObj?.name ?? "Unassigned",
-            ),
-            Status: String(rec.status ?? "N/A"),
-            Date: formatDate(
-              String(rec.createdAt ?? rec.scheduledAt ?? ""),
-            ),
-          };
-        });
+      mapped = filtered.map((job, index) => {
+        const rec = job as unknown as Record<string, unknown>;
+        const customerObj = rec.customer as Record<string, unknown> | undefined;
+        const techObj = rec.technician as Record<string, unknown> | undefined;
 
         return {
-          columns: cols,
-          rows: mapped,
-          totalAmount: null,
-          isLoading: jobsQuery.isLoading,
-          isError: jobsQuery.isError,
-          errorMessage: jobsQuery.error?.message,
+          "#": index + 1,
+          "Job ID": String(rec.code ?? rec.reference ?? job.id),
+          "Service / Title": String(
+            rec.title ?? rec.serviceName ?? rec.categoryName ?? "Service Job",
+          ),
+          Customer: String(
+            rec.customerName ?? customerObj?.name ?? "N/A",
+          ),
+          Technician: String(
+            rec.technicianName ?? techObj?.name ?? "Unassigned",
+          ),
+          Status: String(rec.status ?? "N/A"),
+          Date: formatReportDate(
+            (rec.createdAt ?? rec.scheduledAt) as string | undefined,
+          ),
         };
-      }
+      });
 
-      // category === "payments"
+      loading = jobsQuery.isLoading;
+      errored = jobsQuery.isError;
+      errMsg = jobsQuery.error?.message;
+    } else {
       const rawList = paymentsQuery.data;
       const paymentItems = Array.isArray(rawList)
         ? rawList
@@ -291,7 +353,8 @@ const paymentsQuery = usePayments(
       });
 
       let sum = 0;
-      const cols = [
+      cols = [
+        "#",
         "Payment ID",
         "Reference",
         "Provider / Method",
@@ -300,16 +363,17 @@ const paymentsQuery = usePayments(
         "Date",
       ];
 
-      const mapped: ReportRow[] = filtered.map((p) => {
+      mapped = filtered.map((p, index) => {
         const rec = p as unknown as Record<string, unknown>;
         const rawAmount = Number(
           rec.amount ?? rec.totalAmount ?? rec.amountRwf ?? 0,
         );
-        if (!Number.isNaN(rawAmount)) {
+        if (Number.isFinite(rawAmount)) {
           sum += rawAmount;
         }
 
         return {
+          "#": index + 1,
           "Payment ID": String(p.id ?? rec.code ?? ""),
           Reference: String(
             rec.reference ?? rec.transactionId ?? rec.jobId ?? "N/A",
@@ -317,43 +381,58 @@ const paymentsQuery = usePayments(
           "Provider / Method": String(
             rec.provider ?? rec.method ?? rec.channel ?? "N/A",
           ),
-          Amount: Number.isNaN(rawAmount) ? "N/A" : rawAmount.toLocaleString(),
+          Amount: Number.isFinite(rawAmount) ? rawAmount.toLocaleString() : "N/A",
           Status: String(rec.status ?? "N/A"),
-          Date: formatDate(String(rec.createdAt ?? "")),
+          Date: formatReportDate(rec.createdAt as string | undefined),
         };
       });
 
-      return {
-        columns: cols,
-        rows: mapped,
-        totalAmount: sum,
-        isLoading: paymentsQuery.isLoading,
-        isError: paymentsQuery.isError,
-        errorMessage: paymentsQuery.error?.message,
-      };
-    }, [
-      category,
-      dateFrom,
-      dateTo,
-      isUserCategory,
-      jobsQuery.data,
-      jobsQuery.error?.message,
-      jobsQuery.isError,
-      jobsQuery.isLoading,
-      paymentsQuery.data,
-      paymentsQuery.error?.message,
-      paymentsQuery.isError,
-      paymentsQuery.isLoading,
-      usersQuery.data?.items,
-      usersQuery.error?.message,
-      usersQuery.isError,
-      usersQuery.isLoading,
-    ]);
+      amountSum = sum;
+      loading = paymentsQuery.isLoading;
+      errored = paymentsQuery.isError;
+      errMsg = paymentsQuery.error?.message;
+    }
+
+    const pages = Math.max(1, Math.ceil(mapped.length / PAGE_SIZE));
+    const safePage = Math.min(page, pages);
+    const startIdx = (safePage - 1) * PAGE_SIZE;
+    const slice = mapped.slice(startIdx, startIdx + PAGE_SIZE);
+
+    return {
+      columns: cols,
+      allRows: mapped,
+      paginatedRows: slice,
+      totalPages: pages,
+      totalAmount: amountSum,
+      isLoading: loading,
+      isError: errored,
+      errorMessage: errMsg,
+    };
+  }, [
+    category,
+    dateFrom,
+    dateTo,
+    isUserCategory,
+    jobsQuery.data,
+    jobsQuery.error?.message,
+    jobsQuery.isError,
+    jobsQuery.isLoading,
+    page,
+    paymentsQuery.data,
+    paymentsQuery.error?.message,
+    paymentsQuery.isError,
+    paymentsQuery.isLoading,
+    usersQuery.data?.items,
+    usersQuery.error?.message,
+    usersQuery.isError,
+    usersQuery.isLoading,
+  ]);
 
   const handleResetFilters = () => {
     setSearch("");
     setDateFrom("");
     setDateTo("");
+    setPage(1);
   };
 
   const getFileBaseName = () => {
@@ -371,13 +450,13 @@ const paymentsQuery = usePayments(
             <Button
               type="button"
               variant="secondary"
-              disabled={rows.length === 0 || isLoading}
+              disabled={allRows.length === 0 || isLoading}
               onClick={() =>
                 exportToExcel(
                   getFileBaseName(),
                   activeCategoryMeta.label,
                   columns,
-                  rows,
+                  allRows,
                 )
               }
             >
@@ -386,13 +465,13 @@ const paymentsQuery = usePayments(
             </Button>
             <Button
               type="button"
-              disabled={rows.length === 0 || isLoading}
+              disabled={allRows.length === 0 || isLoading}
               onClick={() =>
                 exportToPdf(
                   getFileBaseName(),
                   `${activeCategoryMeta.label} Report`,
                   columns,
-                  rows,
+                  allRows,
                 )
               }
             >
@@ -484,11 +563,10 @@ const paymentsQuery = usePayments(
       <Card className="overflow-hidden">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 px-4 py-3 text-sm">
           <div className="flex items-center gap-2 font-medium text-slate-900">
-            <TableIcon className="h-4 w-4 text-slate-400" />
             <span>{activeCategoryMeta.label} Report Preview</span>
           </div>
           <div className="flex flex-wrap items-center gap-4 text-xs font-medium text-slate-500">
-            {totalAmount !== null && rows.length > 0 && (
+            {totalAmount !== null && allRows.length > 0 && (
               <span className="text-slate-700">
                 Total Amount:{" "}
                 <strong className="tabular-nums text-slate-900">
@@ -497,7 +575,7 @@ const paymentsQuery = usePayments(
               </span>
             )}
             <span>
-              {rows.length} {rows.length === 1 ? "record" : "records"}
+              {allRows.length} {allRows.length === 1 ? "record" : "records"}
             </span>
           </div>
         </div>
@@ -510,33 +588,74 @@ const paymentsQuery = usePayments(
           <div className="p-8 text-center text-sm text-red-600">
             Failed to load report: {errorMessage || "Unknown error"}
           </div>
-        ) : rows.length === 0 ? (
+        ) : allRows.length === 0 ? (
           <div className="p-8 text-center text-sm text-slate-500">
             No records match the selected filters.
           </div>
         ) : (
-          <Table>
-            <thead>
-              <tr>
-                <Th className="w-12">#</Th>
-                {columns.map((col) => (
-                  <Th key={col}>{col}</Th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((row, index) => (
-                <Tr key={index}>
-                  <Td className="text-xs text-slate-400">{index + 1}</Td>
+          <>
+            <Table>
+              <thead>
+                <tr>
                   {columns.map((col) => (
-                    <Td key={col} className="whitespace-nowrap text-slate-700">
-                      {row[col]}
-                    </Td>
+                    <Th key={col} className={col === "#" ? "w-12" : undefined}>
+                      {col}
+                    </Th>
                   ))}
-                </Tr>
-              ))}
-            </tbody>
-          </Table>
+                </tr>
+              </thead>
+              <tbody>
+                {paginatedRows.map((row, index) => (
+                  <Tr key={`${page}-${index}`}>
+                    {columns.map((col) => (
+                      <Td
+                        key={col}
+                        className={
+                          col === "#"
+                            ? "text-xs text-slate-400"
+                            : "whitespace-nowrap text-slate-700"
+                        }
+                      >
+                        {row[col]}
+                      </Td>
+                    ))}
+                  </Tr>
+                ))}
+              </tbody>
+            </Table>
+
+            {totalPages > 1 && (
+              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 px-4 py-3 text-xs text-slate-600">
+                <span>
+                  Page <strong className="text-slate-900">{page}</strong> of{" "}
+                  <strong className="text-slate-900">{totalPages}</strong> (
+                  {PAGE_SIZE} per page)
+                </span>
+                <div className="flex items-center gap-2">
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    disabled={page <= 1}
+                    onClick={() => setPage((p) => Math.max(1, p - 1))}
+                  >
+                    <ChevronLeft className="mr-1 h-4 w-4" />
+                    Previous
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    disabled={page >= totalPages}
+                    onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                  >
+                    Next
+                    <ChevronRight className="ml-1 h-4 w-4" />
+                  </Button>
+                </div>
+              </div>
+            )}
+          </>
         )}
       </Card>
     </>

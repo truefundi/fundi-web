@@ -18,7 +18,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <div className="w-full">{children}</div>
         </main>
         <footer className="border-t border-slate-200 bg-white px-4 py-4 text-center text-xs text-slate-500">
-          Â© {new Date().getFullYear()} {env.appName}. All rights reserved.
+          © {new Date().getFullYear()} {env.appName}. All rights reserved.
         </footer>
       </div>
     </div>

@@ -1,4 +1,4 @@
-'use client';
+﻿'use client';
 
 import Link from 'next/link';
 import { BadgeCheck, ChevronRight, HandCoins, Hourglass, Scale, type LucideIcon } from 'lucide-react';
@@ -11,7 +11,7 @@ interface AttentionItem {
   label: string;
   detail: string;
   href: string;
-  /** Stat that supplies the count; items without one show "—" until jobs data exists. */
+  /** Stat that supplies the count; items without one show "â€”" until jobs data exists. */
   stat?: keyof AdminStats;
 }
 
@@ -27,7 +27,7 @@ const items: AttentionItem[] = [
     icon: Hourglass,
     label: 'Unmatched requests',
     detail: 'Customers still waiting for a technician',
-    href: '/admin/matching',
+    href: '/admin/jobs?group=matching',
   },
   {
     icon: Scale,
@@ -63,7 +63,7 @@ export function AttentionQueue() {
               {stat && isPending ? (
                 <span className="h-5 w-8 animate-pulse rounded bg-slate-200" aria-label="Loading" />
               ) : (
-                <span className="text-lg font-bold text-slate-900">{(stat && stats?.[stat]) ?? '—'}</span>
+                <span className="text-lg font-bold text-slate-900">{(stat && stats?.[stat]) ?? 'â€”'}</span>
               )}
               <ChevronRight className="h-4 w-4 text-slate-400" aria-hidden />
             </Link>
