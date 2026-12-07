@@ -1648,7 +1648,7 @@ export function DashboardWorkspace() {
                   timeZone: overview.range.timezone,
                   dateStyle: "medium",
                 })}{" "}
-                â€“{" "}
+                {" "}
                 {new Date(overview.range.to).toLocaleDateString("en", {
                   timeZone: overview.range.timezone,
                   dateStyle: "medium",
@@ -1869,7 +1869,7 @@ export function DashboardWorkspace() {
               />
               <BarChart
                 title="Rating criteria"
-                description="Average customer score by rating item (1â€“5)"
+                description="Average customer score by rating item (15)"
                 rows={ratingRows}
                 loading={breakdownLoading}
               />
