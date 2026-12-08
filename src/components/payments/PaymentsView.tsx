@@ -376,6 +376,10 @@ export function PaymentsView() {
     decision: 'APPROVED' | 'REJECTED',
   ) => {
     const trimmedNote = reviewNotes[claim.id]?.trim();
+    if (decision === 'REJECTED' && !trimmedNote) {
+      toast('Enter a rejection reason before rejecting this payment claim.', 'error');
+      return;
+    }
     const methodLabel =
       PAYMENT_METHOD_LABELS[claim.paymentMethod] ?? claim.paymentMethod;
 
@@ -988,7 +992,8 @@ export function PaymentsView() {
                                   [claim.id]: e.target.value,
                                 }))
                               }
-                              placeholder="Optional note..."
+                              aria-label={`Review note for payment claim ${claim.id}`}
+                              placeholder="Reason required to reject..."
                               className="w-40 rounded-md border border-slate-200 px-2.5 py-1 text-xs text-slate-700 focus:border-amber-400 focus:outline-none"
                             />
                           ) : (

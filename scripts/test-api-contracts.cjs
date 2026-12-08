@@ -33,7 +33,10 @@ const { servicesApi } = require("../src/lib/api/endpoints/services.ts");
 const { dashboardApi } = require("../src/lib/api/endpoints/dashboard.ts");
 const { broadcastsApi } = require("../src/lib/api/endpoints/broadcasts.ts");
 const { jobsApi } = require("../src/lib/api/endpoints/jobs.ts");
-const { paymentsApi } = require("../src/lib/api/endpoints/payments.ts");
+const {
+  paymentsApi,
+  customerPaymentsApi,
+} = require("../src/lib/api/endpoints/payments.ts");
 const {
   mapBackendJob,
   mapBackendJobListItem,
@@ -644,6 +647,50 @@ test("payment defaults are bounded and completed-payment pages use the paginated
   await paymentsApi.list({ search: " " });
   await paymentsApi.list({ status: "COMPLETED" });
   assert.equal(requested[1].searchParams.get("status"), "COMPLETED");
+});
+
+test("checkout loads enabled payment methods and submits a claim using the configured method", async () => {
+  const method = {
+    code: "BANK_TRANSFER",
+    name: "Bank transfer",
+    paymentCode: null,
+    instructions: "Transfer to the listed account and enter the reference.",
+  };
+  const claimInput = {
+    serviceCategoryId: "category-1",
+    requestType: "SOS",
+    amount: 6000,
+    paymentMethod: method.code,
+    paymentNumber: "bank-ref-123",
+  };
+
+  mockFetch((url, options) => {
+    const parsed = new URL(url, "http://localhost");
+    if (parsed.pathname === "/api/v1/payments/methods") {
+      assert.equal(options.method, "GET");
+      return reply([method]);
+    }
+
+    assert.equal(parsed.pathname, "/api/v1/payments/claims");
+    assert.equal(options.method, "POST");
+    assert.deepEqual(JSON.parse(options.body), claimInput);
+    return reply({
+      id: "claim-1",
+      ...claimInput,
+      status: "PENDING",
+      reviewNote: null,
+      reviewedAt: null,
+      bookingPayment: null,
+      pricingDetails: null,
+    });
+  });
+
+  const methods = await customerPaymentsApi.listMethods();
+  assert.deepEqual(methods, [method]);
+  const claim = await customerPaymentsApi.submitClaim(claimInput);
+  assert.equal(claim.id, "claim-1");
+  assert.equal(claim.paymentMethod, "BANK_TRANSFER");
+  assert.equal(claim.status, "PENDING");
 });
 
 test("financial summary uses aggregate endpoint and retains totals beyond the displayed page", async () => {

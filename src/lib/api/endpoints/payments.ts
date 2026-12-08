@@ -12,11 +12,7 @@ export type JobRequestType = 'NORMAL' | 'SOS';
 
 export type PaymentClaimStatus = 'PENDING' | 'APPROVED' | 'REJECTED';
 
-export type PaymentClaimMethod =
-  | 'MOBILE_MONEY'
-  | 'PAY_CODE'
-  | 'MTN'
-  | 'AIRTEL';
+export type PaymentClaimMethod = string;
 
 export interface BookingPayment {
   id: string;
@@ -71,7 +67,7 @@ export interface PaymentClaim {
   serviceCategoryId: string;
   requestType?: JobRequestType | null;
   amount: number;
-  paymentMethod: PaymentClaimMethod | string;
+  paymentMethod: PaymentClaimMethod;
   paymentNumber: string;
   transactionRef?: string | null;
   status: PaymentClaimStatus;
@@ -286,6 +282,13 @@ export interface PaymentProviderStatus {
   updatedAt: string | null;
 }
 
+export interface CheckoutPaymentMethod {
+  code: string;
+  name: string;
+  paymentCode: string | null;
+  instructions: string | null;
+}
+
 export interface InitiatePaymentInput {
   provider: MobilePaymentProvider;
   serviceCategoryId: string;
@@ -335,7 +338,7 @@ export interface PaymentClaimRecord {
   serviceCategoryId: string;
   requestType: BookingRequestType;
   amount: number;
-  paymentMethod: PaymentClaimMethod | 'CREDIT_CARD';
+  paymentMethod: PaymentClaimMethod;
   paymentNumber: string;
   status: 'PENDING' | 'APPROVED' | 'REJECTED';
   reviewNote: string | null;
@@ -363,6 +366,12 @@ export const customerPaymentsApi = {
     });
     return unwrap(
       api.get<PaymentQuote>(`/payments/quote?${params.toString()}`),
+    );
+  },
+
+  listMethods(): Promise<CheckoutPaymentMethod[]> {
+    return unwrap(
+      api.get<CheckoutPaymentMethod[]>('/payments/methods'),
     );
   },
 

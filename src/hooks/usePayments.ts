@@ -20,6 +20,7 @@ import {
   type PaymentClaim,
   type PaymentClaimStatus,
   type PaymentProviderStatus,
+  type CheckoutPaymentMethod,
   type ReviewPaymentClaimInput,
   type UpdateCompletedPaymentInput,
   type PaymentFilters,
@@ -262,6 +263,16 @@ export function usePaymentProviders(enabled = false) {
     enabled,
     initialData: FALLBACK_PROVIDERS,
     staleTime: Infinity,
+    retry: false,
+  });
+}
+
+export function useCheckoutPaymentMethods(enabled = false) {
+  return useQuery<CheckoutPaymentMethod[]>({
+    queryKey: ['payments', 'methods'],
+    queryFn: () => customerPaymentsApi.listMethods(),
+    enabled,
+    staleTime: 0,
     retry: false,
   });
 }

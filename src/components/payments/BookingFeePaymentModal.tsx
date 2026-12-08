@@ -1,14 +1,7 @@
 ﻿'use client';
 
 import React, { useEffect, useMemo, useState } from 'react';
-import {
-  Building2,
-  Check,
-  Copy,
-  Smartphone,
-  Wallet,
-  X,
-} from 'lucide-react';
+import { Building2, Check, Copy, Smartphone, X } from 'lucide-react';
 import {
   type BookingRequestType,
   type MobilePaymentProvider,
@@ -16,18 +9,13 @@ import {
 } from '@/lib/api/endpoints/payments';
 import {
   useInitiatePayment,
+  useCheckoutPaymentMethods,
   usePaymentProviders,
   usePaymentQuote,
+  useSubmitAdminPaymentClaim,
   useSubmitPaymentClaim,
 } from '@/hooks/usePayments';
 import { cn } from '@/lib/utils';
-
-type CheckoutChannel =
-  | 'MTN_MOMO'
-  | 'AIRTEL_MONEY'
-  | 'CARD'
-  | 'CASH'
-  | 'DIGITAL_BANKING';
 
 export interface BookingFeePaymentModalProps {
   open: boolean;
@@ -36,60 +24,22 @@ export interface BookingFeePaymentModalProps {
   serviceName: string;
   requestType?: BookingRequestType;
   fallbackAmount?: number;
+  adminCustomerId?: string;
   onSuccess?: () => void;
+  onClaimSubmitted?: (claimId: string) => void;
 }
 
 interface ChannelMeta {
-  id: CheckoutChannel;
+  id: string;
   label: string;
   provider?: MobilePaymentProvider;
   claimMethod: PaymentClaimMethod;
   payCode?: string | null;
+  instructions: string | null;
   dialTemplate?: (code: string) => string;
   icon: React.ComponentType<{ className?: string }>;
   badgeClass: string;
 }
-
-const MTN_PAY_CODE = process.env.NEXT_PUBLIC_MTN_MOMO_PAY_CODE?.trim() || null;
-const AIRTEL_PAY_CODE =
-  process.env.NEXT_PUBLIC_AIRTEL_MONEY_PAY_CODE?.trim() || null;
-
-const CHANNELS: ChannelMeta[] = [
-  {
-    id: 'MTN_MOMO',
-    label: 'MTN Mobile Money',
-    provider: 'MTN',
-    claimMethod: 'MTN',
-    payCode: MTN_PAY_CODE,
-    dialTemplate: (code) => `*182*8*1*${code}#`,
-    icon: Smartphone,
-    badgeClass: 'bg-amber-400/20 text-amber-700',
-  },
-  {
-    id: 'AIRTEL_MONEY',
-    label: 'Airtel Money',
-    provider: 'AIRTEL',
-    claimMethod: 'AIRTEL',
-    payCode: AIRTEL_PAY_CODE,
-    dialTemplate: (code) => `*500*2*1*${code}#`,
-    icon: Smartphone,
-    badgeClass: 'bg-rose-100 text-rose-700',
-  },
-  {
-    id: 'CASH',
-    label: 'Cash',
-    claimMethod: 'MTN',
-    icon: Wallet,
-    badgeClass: 'bg-emerald-100 text-emerald-700',
-  },
-  {
-    id: 'DIGITAL_BANKING',
-    label: 'Digital Banking',
-    claimMethod: 'MTN',
-    icon: Building2,
-    badgeClass: 'bg-sky-100 text-sky-700',
-  },
-];
 
 function createUuid(): string {
   if (
@@ -123,10 +73,12 @@ export function BookingFeePaymentModal({
   serviceName,
   requestType = 'NORMAL',
   fallbackAmount = 3500,
+  adminCustomerId,
   onSuccess,
+  onClaimSubmitted,
 }: BookingFeePaymentModalProps) {
   const [selectedChannel, setSelectedChannel] =
-    useState<CheckoutChannel>('MTN_MOMO');
+    useState('');
   const [phoneInput, setPhoneInput] = useState('');
   const [claimRef, setClaimRef] = useState('');
   const [idempotencyKey, setIdempotencyKey] = useState(() => createUuid());
@@ -137,45 +89,141 @@ export function BookingFeePaymentModal({
   } | null>(null);
 
   const quoteQuery = usePaymentQuote(serviceCategoryId, requestType, open);
+  const methodsQuery = useCheckoutPaymentMethods(open);
   const providersQuery = usePaymentProviders(open);
   const initiateMutation = useInitiatePayment();
   const claimMutation = useSubmitPaymentClaim();
+  const adminClaimMutation = useSubmitAdminPaymentClaim();
 
   const amount = quoteQuery.data?.customerTotal ?? fallbackAmount;
   const currency = quoteQuery.data?.currency ?? 'RWF';
 
-  const activeChannel = useMemo(
-    () => CHANNELS.find((c) => c.id === selectedChannel) ?? CHANNELS[0],
-    [selectedChannel],
+  const channels = useMemo(
+    () =>
+      (methodsQuery.data ?? []).map((method): ChannelMeta => ({
+        id: method.code,
+        label: method.name,
+        ...(method.code === 'MTN' || method.code === 'AIRTEL'
+          ? { provider: method.code }
+          : {}),
+        claimMethod: method.code,
+        payCode: method.paymentCode,
+        instructions: method.instructions,
+        ...(method.code === 'MTN'
+          ? { dialTemplate: (code: string) => `*182*8*1*${code}#` }
+          : method.code === 'AIRTEL'
+            ? { dialTemplate: (code: string) => `*500*2*1*${code}#` }
+            : {}),
+        icon:
+          method.code === 'MTN' || method.code === 'AIRTEL'
+            ? Smartphone
+            : Building2,
+        badgeClass:
+          method.code === 'AIRTEL'
+            ? 'bg-rose-100 text-rose-700'
+            : method.code === 'MTN'
+              ? 'bg-amber-400/20 text-amber-700'
+              : 'bg-sky-100 text-sky-700',
+      })),
+    [methodsQuery.data],
   );
+  const activeChannel =
+    channels.find((channel) => channel.id === selectedChannel) ?? channels[0];
 
   const providerMode = useMemo(() => {
-    if (!activeChannel.provider) return 'MANUAL';
+    if (!activeChannel?.provider) return 'MANUAL';
     const found = providersQuery.data?.find(
       (p) => p.provider === activeChannel.provider,
     );
     return found?.mode ?? 'MANUAL';
-  }, [activeChannel.provider, providersQuery.data]);
+  }, [activeChannel?.provider, providersQuery.data]);
 
   const dialString = useMemo(() => {
-    if (!activeChannel.payCode || !activeChannel.dialTemplate) return null;
+    if (!activeChannel?.payCode || !activeChannel.dialTemplate) return null;
     return activeChannel.dialTemplate(activeChannel.payCode);
   }, [activeChannel]);
 
   useEffect(() => {
+    const firstChannel = channels[0];
+    if (
+      firstChannel &&
+      !channels.some((channel) => channel.id === selectedChannel)
+    ) {
+      setSelectedChannel(firstChannel.id);
+    }
+  }, [channels, selectedChannel]);
+
+  useEffect(() => {
     if (!open) return;
     setFeedback(null);
+    setClaimRef('');
     setIdempotencyKey(createUuid());
   }, [open, selectedChannel, serviceCategoryId]);
 
   if (!open) return null;
 
-  const isMobileMoney =
-    selectedChannel === 'MTN_MOMO' || selectedChannel === 'AIRTEL_MONEY';
+  if (methodsQuery.isLoading) {
+    return (
+      <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4">
+        <div className="rounded-2xl bg-white p-8 text-sm text-slate-600">
+          Loading enabled payment methods…
+        </div>
+      </div>
+    );
+  }
+  if (methodsQuery.isError) {
+    return (
+      <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4">
+        <div className="space-y-4 rounded-2xl bg-white p-8 text-sm text-slate-700" role="alert">
+          <p>
+            Could not load payment methods:{' '}
+            {methodsQuery.error instanceof Error
+              ? methodsQuery.error.message
+              : 'Unknown error'}
+          </p>
+          <button
+            type="button"
+            onClick={() => void methodsQuery.refetch()}
+            className="rounded-lg bg-slate-900 px-4 py-2 font-semibold text-white"
+          >
+            Try again
+          </button>
+          <button
+            type="button"
+            onClick={onClose}
+            className="ml-2 rounded-lg border px-4 py-2 font-semibold"
+          >
+            Close
+          </button>
+        </div>
+      </div>
+    );
+  }
+  if (!activeChannel) {
+    return (
+      <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4">
+        <div className="space-y-4 rounded-2xl bg-white p-8 text-sm text-slate-700" role="alert">
+          <p>No payment methods are currently enabled.</p>
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded-lg border px-4 py-2 font-semibold"
+          >
+            Close
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  const isMobileMoney = Boolean(activeChannel.provider);
   const isPhoneValid = /^(07[2389]\d{7}|2507[2389]\d{7}|\+2507[2389]\d{7})$/.test(
     phoneInput.replace(/\s+/g, ''),
   );
-  const isSubmitting = initiateMutation.isPending || claimMutation.isPending;
+  const isSubmitting =
+    initiateMutation.isPending ||
+    claimMutation.isPending ||
+    adminClaimMutation.isPending;
 
   const handleCopyCode = async () => {
     if (!dialString) return;
@@ -255,35 +303,47 @@ export function BookingFeePaymentModal({
       });
       return;
     }
+    if (adminCustomerId !== undefined && !adminCustomerId) {
+      setFeedback({
+        tone: 'error',
+        text: 'Select a customer before submitting a payment claim.',
+      });
+      return;
+    }
 
-    const paymentNumber = (
-      claimRef ||
-      phoneInput ||
-      activeChannel.payCode ||
-      ''
-    ).trim();
+    const paymentNumber =
+      claimRef.trim() || (isMobileMoney ? phoneInput.trim() : '');
     if (!paymentNumber) {
       setFeedback({
         tone: 'error',
-        text: 'Enter the phone number or transaction reference you paid from.',
+        text: isMobileMoney
+          ? 'Enter the phone number or transaction reference you paid from.'
+          : 'Enter the transaction reference for your payment.',
       });
       return;
     }
 
     try {
-      await claimMutation.mutateAsync({
+      const claimInput = {
         serviceCategoryId,
         requestType,
         amount,
         paymentMethod: activeChannel.claimMethod,
         paymentNumber: normalizePhone(paymentNumber) || paymentNumber,
-      });
+      };
+      const claim =
+        adminCustomerId !== undefined
+          ? await adminClaimMutation.mutateAsync({
+              ...claimInput,
+              customerId: adminCustomerId,
+            })
+        : await claimMutation.mutateAsync(claimInput);
       setClaimRef('');
       setFeedback({
         tone: 'success',
         text: 'Payment claim submitted ("I have paid") for admin verification.',
       });
-      onSuccess?.();
+      onClaimSubmitted?.(claim.id);
     } catch (err) {
       setFeedback({
         tone: 'error',
@@ -313,7 +373,7 @@ export function BookingFeePaymentModal({
             </p>
 
             <ul className="mt-4 space-y-1.5">
-              {CHANNELS.map((channel) => {
+              {channels.map((channel) => {
                 const Icon = channel.icon;
                 const active = channel.id === selectedChannel;
                 return (
@@ -421,16 +481,24 @@ export function BookingFeePaymentModal({
                 <strong>
                   {amount.toLocaleString()} {currency}
                 </strong>{' '}
-                using the pay code below or submit your reference for admin
+                using the pay code or instructions below, then submit your reference for admin
                 approval.
               </div>
+            )}
+
+            {activeChannel.instructions && (
+              <p className="mt-3 text-xs leading-relaxed text-slate-600">
+                {activeChannel.instructions}
+              </p>
             )}
 
             <hr className="my-6 border-slate-200" />
 
             <div>
               <h4 className="text-base font-bold text-slate-900">
-                Option 2: Dial this on your phone to pay
+                {dialString
+                  ? 'Option 2: Dial this on your phone to pay'
+                  : `How to pay with ${activeChannel.label}`}
               </h4>
 
               <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-slate-50/70 px-4 py-3">
@@ -446,10 +514,13 @@ export function BookingFeePaymentModal({
                       </span>
                       #
                     </code>
+                  ) : activeChannel.payCode ? (
+                    <code className="text-base font-semibold tracking-tight text-slate-900">
+                      {activeChannel.payCode}
+                    </code>
                   ) : (
                     <span className="text-xs font-medium text-slate-500">
-                      Merchant code not configured yet — enter your payment
-                      reference below
+                      Pay code not configured — use the payment instructions or enter your payment reference below
                     </span>
                   )}
                 </div>
@@ -480,7 +551,11 @@ export function BookingFeePaymentModal({
                   type="text"
                   value={claimRef}
                   onChange={(e) => setClaimRef(e.target.value)}
-                  placeholder="Number you paid from or MoMo transaction ref"
+                  placeholder={
+                    isMobileMoney
+                      ? 'Number you paid from or transaction reference'
+                      : 'Transaction reference'
+                  }
                   className="h-10 flex-1 rounded-xl border border-slate-200 px-3 text-xs text-slate-800 placeholder:text-slate-400 focus:border-slate-400 focus:outline-none"
                 />
                 <button
@@ -489,7 +564,7 @@ export function BookingFeePaymentModal({
                   disabled={isSubmitting}
                   className="h-10 shrink-0 rounded-xl border border-slate-300 bg-white px-4 text-xs font-semibold text-slate-800 transition hover:bg-slate-50 disabled:opacity-50"
                 >
-                  {claimMutation.isPending ? 'Submitting...' : 'I have paid'}
+                  {isSubmitting ? 'Submitting...' : 'I have paid'}
                 </button>
               </div>
             </div>
