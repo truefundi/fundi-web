@@ -1,8 +1,8 @@
-'use client';
+﻿'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Ban, CircleCheck, Eye, FileX, HardHat, Pencil, Plus, Star, Trash2 } from 'lucide-react';
+import { Ban, CircleCheck, Clock, Eye, FileX, HardHat, Pencil, Plus, ShieldCheck, Star, Trash2, UserX } from 'lucide-react';
 import { AccountStatusBadge } from '@/components/accounts/AccountStatus';
 import { EditTechnicianDrawer } from '@/components/technicians/EditTechnicianDrawer';
 import { VerificationBadge } from '@/components/technicians/VerificationBadge';
@@ -18,8 +18,8 @@ import {
   PageHeader,
   Pagination,
   SearchInput,
-  SegmentedTabs,
   Select,
+  StatCard,
   Table,
   TableSkeleton,
   Td,
@@ -38,12 +38,11 @@ import {
 import { useDebouncedValue, useUrlFilters } from '@/hooks/useUrlFilters';
 import { DEFAULT_PAGE_SIZE } from '@/config/pagination';
 import { cn, formatDate } from '@/lib/utils';
-import { ACCOUNT_STATUSES, ACCOUNT_STATUS_LABEL, type AccountStatus } from '@/types/customer';
+import type { AccountStatus } from '@/types/customer';
 import type { Technician, VerificationStatus } from '@/types/technician';
 
 const FILTER_KEYS = ['search', 'verification', 'status', 'trade', 'available'] as const;
 const AVAILABILITY = ['online', 'offline'] as const;
-type Tab = 'all' | VerificationStatus;
 
 export function TechniciansView() {
   const router = useRouter();
@@ -88,15 +87,30 @@ export function TechniciansView() {
     page,
     pageSize: DEFAULT_PAGE_SIZE,
   });
-  const { data: stats } = useAdminStats();
+  const { data: stats, isLoading: isStatsLoading } = useAdminStats();
 
-  const tabs: { value: Tab; label: string; count?: number }[] = [
-    { value: 'all', label: 'All' },
-    { value: 'pending', label: 'Pending review', count: stats?.pendingVerifications },
-    { value: 'verified', label: 'Verified' },
-    { value: 'rejected', label: 'Rejected' },
-    { value: 'not_submitted', label: 'Not submitted' },
-  ];
+  const pageCounts = useMemo(() => {
+    const items = data?.items ?? [];
+    return {
+      verified: items.filter((t) => t.verification?.status === 'verified').length,
+      suspended: items.filter((t) => t.status === 'suspended').length,
+    };
+  }, [data?.items]);
+
+  const handleToggleVerificationCard = (nextVerification: VerificationStatus) => {
+    setParams({
+      verification: verification === nextVerification ? undefined : nextVerification,
+      page: 1,
+    });
+  };
+
+  const handleToggleSuspendedCard = () => {
+    setParams({
+      status: status === 'suspended' ? undefined : 'suspended',
+      page: 1,
+    });
+  };
+
   const hasFilters = Boolean(values.search || verification || status || trade || availability);
 
   return (
@@ -105,19 +119,80 @@ export function TechniciansView() {
         title="Technicians"
         description="Verify and manage technicians."
         actions={
-          <Button onClick={() => setAddOpen(true)}>
+          <Button onClick={() => setAddOpen(true)} className="w-full sm:w-auto">
             <Plus className="h-4 w-4" aria-hidden /> Add technician
           </Button>
         }
       />
 
+      <div className="mb-6 grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4 lg:grid-cols-4 [&>*]:min-w-0">
+        <button
+          type="button"
+          onClick={() => setParams({ verification: undefined, status: undefined, page: 1 })}
+          aria-pressed={!verification && !status}
+          className={cn(
+            'block w-full rounded-xl text-left transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 [&>div]:h-full',
+            !verification && !status && '[&>div]:border-brand-500 [&>div]:ring-2 [&>div]:ring-brand-500/20',
+          )}
+        >
+          <StatCard
+            label="Total technicians"
+            value={stats?.totalTechnicians ?? data?.total ?? 0}
+            icon={HardHat}
+            loading={isStatsLoading && isLoading}
+          />
+        </button>
+        <button
+          type="button"
+          onClick={() => handleToggleVerificationCard('pending')}
+          aria-pressed={verification === 'pending'}
+          className={cn(
+            'block w-full rounded-xl text-left transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 [&>div]:h-full',
+            verification === 'pending' && '[&>div]:border-brand-500 [&>div]:ring-2 [&>div]:ring-brand-500/20',
+          )}
+        >
+          <StatCard
+            label="Pending review"
+            value={stats?.pendingVerifications ?? 0}
+            icon={Clock}
+            loading={isStatsLoading}
+          />
+        </button>
+        <button
+          type="button"
+          onClick={() => handleToggleVerificationCard('verified')}
+          aria-pressed={verification === 'verified'}
+          className={cn(
+            'block w-full rounded-xl text-left transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 [&>div]:h-full',
+            verification === 'verified' && '[&>div]:border-brand-500 [&>div]:ring-2 [&>div]:ring-brand-500/20',
+          )}
+        >
+          <StatCard
+            label="Verified"
+            value={pageCounts.verified}
+            icon={ShieldCheck}
+            loading={isLoading}
+          />
+        </button>
+        <button
+          type="button"
+          onClick={handleToggleSuspendedCard}
+          aria-pressed={status === 'suspended'}
+          className={cn(
+            'block w-full rounded-xl text-left transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 [&>div]:h-full',
+            status === 'suspended' && '[&>div]:border-brand-500 [&>div]:ring-2 [&>div]:ring-brand-500/20',
+          )}
+        >
+          <StatCard
+            label="Suspended accounts"
+            value={pageCounts.suspended}
+            icon={UserX}
+            loading={isLoading}
+          />
+        </button>
+      </div>
+
       <div className="mb-4 space-y-3">
-        <SegmentedTabs
-          label="Verification status"
-          tabs={tabs}
-          value={verification ?? 'all'}
-          onChange={(tab) => setParams({ verification: tab === 'all' ? undefined : tab })}
-        />
         <div className="flex flex-col gap-3 md:flex-row">
           <SearchInput
             value={search}
@@ -139,14 +214,7 @@ export function TechniciansView() {
             ))}
           </Select>
         </div>
-        <div className="flex flex-col gap-3 xl:flex-row xl:gap-6">
-          <ChipGroup
-            label="Account"
-            options={ACCOUNT_STATUSES}
-            value={status}
-            onChange={(v) => setParams({ status: v })}
-            getLabel={(v) => ACCOUNT_STATUS_LABEL[v]}
-          />
+        <div>
           <ChipGroup
             label="Availability"
             options={AVAILABILITY}

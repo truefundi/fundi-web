@@ -1,15 +1,18 @@
 export { api, ApiError, request, unwrap } from './client';
 export type { RequestOptions } from './client';
 export { broadcastsApi } from './endpoints/broadcasts';
+export { companiesApi } from './endpoints/companies';
 export { chatsApi } from './endpoints/chats';
 export { customersApi } from './endpoints/customers';
 export { dashboardApi } from './endpoints/dashboard';
 export { disputesApi } from './endpoints/disputes';
 export { healthApi } from './endpoints/health';
 export { jobsApi } from './endpoints/jobs';
+export { jobChatsApi } from './endpoints/job-chats';
 export { servicesApi } from './endpoints/services';
 export { techniciansApi } from './endpoints/technicians';
 export { technicianDocumentsApi } from './endpoints/technician-documents';
+export { technicianServicesApi } from './endpoints/technician-services';
 export { usersApi } from './endpoints/users';
 export { paymentsApi } from './endpoints/payments';
 export { categoriesApi } from './endpoints/categories';

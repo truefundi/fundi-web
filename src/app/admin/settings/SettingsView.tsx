@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { Percent, User, Lock, Moon, Sun } from 'lucide-react';
-import { Button, Card, CardBody, CardHeader, Field, Input, PageHeader, useToast } from '@/components/ui';
+import { Button, Card, CardBody, CardHeader, Field, Input, PageHeader, Select, Textarea, useToast } from '@/components/ui';
 import {
   DEFAULT_COMMISSION_RATE_PERCENT,
   useCommissionSettings,
@@ -12,6 +12,15 @@ import { authService } from '@/lib/auth-service';
 import { api, unwrap } from '@/lib/api/client';
 import { PasswordInput } from '@/components/auth/PasswordInput';
 import { useTheme } from '@/context/ThemeContext';
+
+type ManagedPaymentProvider = {
+  provider: 'MTN' | 'AIRTEL';
+  isEnabled: boolean;
+  apiEnabled: boolean;
+  mode: 'API' | 'MANUAL';
+  paymentCode: string | null;
+  instructions: string | null;
+};
 
 export function SettingsView() {
   const toast = useToast();
@@ -33,6 +42,31 @@ export function SettingsView() {
   const [confirmPassword, setConfirmPassword] = useState('');
   const [passwordError, setPasswordError] = useState('');
   const [passwordPending, setPasswordPending] = useState(false);
+  const [paymentProviders, setPaymentProviders] = useState<ManagedPaymentProvider[]>([]);
+  const [paymentProvidersLoading, setPaymentProvidersLoading] = useState(true);
+  const [paymentProvidersError, setPaymentProvidersError] = useState('');
+  const [paymentProviderPending, setPaymentProviderPending] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    void unwrap(api.get<ManagedPaymentProvider[]>('/admin/payment-providers'))
+      .then((providers) => {
+        if (active) setPaymentProviders(providers);
+      })
+      .catch((cause: unknown) => {
+        if (active) {
+          setPaymentProvidersError(
+            cause instanceof Error ? cause.message : 'Could not load payment methods.',
+          );
+        }
+      })
+      .finally(() => {
+        if (active) setPaymentProvidersLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     if (isLoaded) setValue(String(commissionRatePercent));
@@ -121,6 +155,40 @@ export function SettingsView() {
     }
   }
 
+  function updatePaymentProvider(
+    provider: ManagedPaymentProvider['provider'],
+    changes: Partial<ManagedPaymentProvider>,
+  ) {
+    setPaymentProviders((current) =>
+      current.map((item) =>
+        item.provider === provider ? { ...item, ...changes } : item,
+      ),
+    );
+  }
+
+  async function savePaymentProvider(provider: ManagedPaymentProvider) {
+    setPaymentProviderPending(provider.provider);
+    try {
+      const saved = await unwrap(
+        api.patch<ManagedPaymentProvider>(
+          `/admin/payment-providers/${provider.provider}`,
+          {
+            isEnabled: provider.isEnabled,
+            apiEnabled: provider.apiEnabled,
+            paymentCode: provider.paymentCode?.trim() || null,
+            instructions: provider.instructions?.trim() || null,
+          },
+        ),
+      );
+      updatePaymentProvider(provider.provider, saved);
+      toast(`${provider.provider === 'MTN' ? 'MTN Mobile Money' : 'Airtel Money'} settings saved.`);
+    } catch (cause) {
+      toast(cause instanceof Error ? cause.message : 'Could not save payment method.', 'error');
+    } finally {
+      setPaymentProviderPending(null);
+    }
+  }
+
   return (
     <>
       <PageHeader title="Settings" description="Manage business rules, user account, security, and theme preferences." />
@@ -172,6 +240,106 @@ export function SettingsView() {
                 </Button>
               </div>
             </form>
+          </CardBody>
+        </Card>
+
+        <Card>
+          <CardHeader
+            title="Customer payment methods"
+            description="Enable the payment options customers can use and manage the instructions shown during checkout."
+          />
+          <CardBody>
+            {paymentProvidersLoading ? (
+              <p className="text-sm text-slate-500">Loading payment methods…</p>
+            ) : paymentProvidersError ? (
+              <p className="text-sm text-red-600" role="alert">{paymentProvidersError}</p>
+            ) : (
+              <div className="space-y-6">
+                {paymentProviders.map((provider) => {
+                  const name = provider.provider === 'MTN' ? 'MTN Mobile Money' : 'Airtel Money';
+                  return (
+                    <section key={provider.provider} className="space-y-4 rounded-xl border border-slate-200 p-4">
+                      <div className="flex flex-wrap items-center justify-between gap-3">
+                        <div>
+                          <h3 className="font-semibold text-slate-900">{name}</h3>
+                          <p className="mt-1 text-sm text-slate-500">
+                            Customers only see methods that are enabled.
+                          </p>
+                        </div>
+                        <label className="flex items-center gap-2 text-sm font-medium text-slate-700">
+                          <input
+                            type="checkbox"
+                            checked={provider.isEnabled}
+                            onChange={(event) =>
+                              updatePaymentProvider(provider.provider, { isEnabled: event.target.checked })
+                            }
+                            className="h-4 w-4 rounded border-slate-300 text-brand-600 focus:ring-brand-500"
+                          />
+                          Enabled
+                        </label>
+                      </div>
+
+                      <Field label="Checkout mode" htmlFor={`payment-mode-${provider.provider}`}>
+                        <Select
+                          id={`payment-mode-${provider.provider}`}
+                          value={provider.apiEnabled ? 'API' : 'MANUAL'}
+                          onChange={(event) =>
+                            updatePaymentProvider(provider.provider, {
+                              apiEnabled: event.target.value === 'API',
+                            })
+                          }
+                        >
+                          <option value="MANUAL">Manual payment and admin approval</option>
+                          <option value="API">API checkout (development/testing)</option>
+                        </Select>
+                      </Field>
+
+                      {!provider.apiEnabled && (
+                        <>
+                          <Field
+                            label="Payment code or pay-to number"
+                            htmlFor={`payment-code-${provider.provider}`}
+                            hint="This can be a USSD code, merchant code, or the number customers should pay."
+                          >
+                            <Input
+                              id={`payment-code-${provider.provider}`}
+                              value={provider.paymentCode ?? ''}
+                              maxLength={120}
+                              onChange={(event) =>
+                                updatePaymentProvider(provider.provider, { paymentCode: event.target.value })
+                              }
+                              required={provider.isEnabled}
+                            />
+                          </Field>
+                          <Field
+                            label="Payment instructions"
+                            htmlFor={`payment-instructions-${provider.provider}`}
+                            hint="Explain how to complete the payment. These instructions appear in the mobile app."
+                          >
+                            <Textarea
+                              id={`payment-instructions-${provider.provider}`}
+                              value={provider.instructions ?? ''}
+                              maxLength={1000}
+                              onChange={(event) =>
+                                updatePaymentProvider(provider.provider, { instructions: event.target.value })
+                              }
+                            />
+                          </Field>
+                        </>
+                      )}
+
+                      <Button
+                        type="button"
+                        loading={paymentProviderPending === provider.provider}
+                        onClick={() => void savePaymentProvider(provider)}
+                      >
+                        Save {name} settings
+                      </Button>
+                    </section>
+                  );
+                })}
+              </div>
+            )}
           </CardBody>
         </Card>
 

@@ -11,14 +11,14 @@ export const technicianDocumentKeys = {
 export function useTechnicianDocuments(technicianId: string) {
   return useQuery({
     queryKey: technicianDocumentKeys.list(technicianId),
-    queryFn: () => technicianDocumentsApi.list(technicianId),
+    queryFn: ({ signal }) => technicianDocumentsApi.list(technicianId, signal),
   });
 }
 
 export function useTechnicianVerificationChecklist(technicianId: string) {
   return useQuery({
     queryKey: technicianDocumentKeys.checklist(technicianId),
-    queryFn: () => technicianDocumentsApi.checklist(technicianId),
+    queryFn: ({ signal }) => technicianDocumentsApi.checklist(technicianId, signal),
   });
 }
 
@@ -29,6 +29,7 @@ export function useReviewTechnicianDocument() {
       technicianDocumentsApi.review(documentId, status, reviewNote),
     onSuccess: (document) => {
       queryClient.invalidateQueries({ queryKey: technicianDocumentKeys.list(document.technicianId) });
+      queryClient.invalidateQueries({ queryKey: technicianDocumentKeys.checklist(document.technicianId) });
       queryClient.invalidateQueries({ queryKey: technicianDocumentKeys.all });
     },
   });

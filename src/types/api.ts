@@ -7,6 +7,7 @@ import type { UserRole } from './user';
 export interface ApiResponse<T = unknown> {
   data?: T;
   error?: string;
+  details?: Record<string, unknown>;
   /** HTTP status, or 0 when the request never reached the server. */
   statusCode: number;
 }
@@ -16,6 +17,13 @@ export interface PaginatedResponse<T> {
   total: number;
   page: number;
   pageSize: number;
+  totalPages?: number;
+}
+
+/** Server-side admin list envelope; adapted to the existing table props. */
+export interface AdminPage<T> {
+  data: T[];
+  pagination: { page: number; limit: number; total: number; totalPages: number };
 }
 
 export type SortOrder = 'newest' | 'oldest' | 'name';
@@ -39,8 +47,15 @@ export interface TechnicianQuery extends ListQuery {
 export interface JobQuery {
   search?: string;
   group?: JobGroup;
-  service?: string;
-  urgency?: Urgency;
+  serviceCategoryId?: string;
+  agentId?: string;
+  priority?: Urgency;
+  status?: JobStatus;
+  customerId?: string;
+  technicianId?: string;
+  requestType?: 'NORMAL' | 'SOS';
+  sortBy?: 'createdAt' | 'updatedAt' | 'priority' | 'offeredAmount';
+  sortOrder?: 'asc' | 'desc';
   page?: number;
   pageSize?: number;
 }

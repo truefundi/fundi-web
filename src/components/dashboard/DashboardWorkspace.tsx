@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
@@ -26,6 +26,7 @@ import type { ReactNode } from "react";
 import {
   useDashboardActivityStream,
   useDashboardAnalytics,
+  useDashboardSectionPrefetch,
 } from "@/hooks/useDashboard";
 import { useServices } from "@/hooks/useServices";
 import { formatRelative } from "@/lib/utils";
@@ -372,7 +373,7 @@ function DonutChart({
               ))
             ) : (
               <li className="py-8 text-center text-sm text-slate-500">
-                {loading ? "Loading chart data…" : "No data in this period."}
+                {loading ? "Loading chart dataâ€¦" : "No data in this period."}
               </li>
             )}
           </ul>
@@ -639,7 +640,7 @@ function ParetoChart({
         description={description}
         action={
           <span className="text-xs font-medium text-slate-500">
-            Bars: jobs · Line: cumulative %
+            Bars: jobs Line: cumulative %
           </span>
         }
       />
@@ -692,7 +693,7 @@ function ParetoChart({
                 const y = bottom - height;
                 const label =
                   row.label.length > 12
-                    ? `${row.label.slice(0, 11)}…`
+                    ? `${row.label.slice(0, 11)}â€¦`
                     : row.label;
                 return (
                   <g key={row.label}>
@@ -1029,18 +1030,33 @@ function DataTable({
   headers,
   rows,
   emptyText = "No data in this period.",
+  loading = false,
 }: {
   title: string;
   description: string;
   headers: string[];
   rows: Array<Array<string | number>>;
   emptyText?: string;
+  loading?: boolean;
 }) {
   return (
     <Card>
       <CardHeader title={title} description={description} />
       <div className="overflow-x-auto">
-        {rows.length ? (
+        {loading ? (
+          <div className="divide-y divide-slate-100" role="status" aria-label="Loading">
+            {Array.from({ length: 4 }, (_, rowIndex) => (
+              <div key={rowIndex} className="flex gap-4 px-5 py-3.5">
+                {headers.map((header) => (
+                  <span
+                    key={header}
+                    className="h-4 flex-1 animate-pulse rounded bg-slate-200"
+                  />
+                ))}
+              </div>
+            ))}
+          </div>
+        ) : rows.length ? (
           <table className="min-w-full divide-y divide-slate-200 text-sm">
             <thead className="bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500">
               <tr>
@@ -1140,7 +1156,15 @@ export function DashboardWorkspace() {
   }, [compare, filters, from, month, period, serviceCategoryId, to, year]);
 
   const query = queryState.query;
+  const prefetchSection = useDashboardSectionPrefetch(query);
   const analytics = useDashboardAnalytics(query, queryState.ready, section);
+  const refreshableQueries = [
+    analytics.overview,
+    analytics.trends,
+    analytics.breakdowns,
+    ...(section === "quality" ? [analytics.topTechnicians] : []),
+    ...(section === "operations" ? [analytics.activity] : []),
+  ];
   const activityConnected = useDashboardActivityStream(query);
   const services = useServices();
   const overview = analytics.overview.data;
@@ -1209,28 +1233,28 @@ export function DashboardWorkspace() {
     overview: [
       {
         label: "New accounts",
-        value: overview?.users.newAccounts ?? "—",
+        value: overview?.users.newAccounts ?? "â€”",
         icon: Users,
         hint: compareHint(overview, "newAccounts"),
         href: "/admin/users",
       },
       {
         label: "Jobs created",
-        value: overview?.jobs.created ?? "—",
+        value: overview?.jobs.created ?? "â€”",
         icon: BriefcaseBusiness,
         hint: compareHint(overview, "jobsCreated"),
         href: "/admin/jobs",
       },
       {
         label: "Jobs completed",
-        value: overview?.jobs.completedInPeriod ?? "—",
+        value: overview?.jobs.completedInPeriod ?? "â€”",
         icon: BadgeCheck,
         hint: compareHint(overview, "jobsCompleted"),
         href: "/admin/jobs?group=completed",
       },
       {
         label: "Booking volume",
-        value: overview ? money(overview.payments.bookingAmount) : "—",
+        value: overview ? money(overview.payments.bookingAmount) : "â€”",
         icon: Banknote,
         hint: compareHint(overview, "bookingAmount"),
         href: "/admin/payments",
@@ -1239,13 +1263,13 @@ export function DashboardWorkspace() {
     jobs: [
       {
         label: "Jobs created",
-        value: overview?.jobs.created ?? "—",
+        value: overview?.jobs.created ?? "â€”",
         icon: BriefcaseBusiness,
         href: "/admin/jobs",
       },
       {
         label: "Completed",
-        value: overview?.jobs.completedInPeriod ?? "—",
+        value: overview?.jobs.completedInPeriod ?? "â€”",
         icon: BadgeCheck,
         href: "/admin/jobs?group=completed",
       },
@@ -1265,14 +1289,14 @@ export function DashboardWorkspace() {
     payments: [
       {
         label: "Booking volume",
-        value: overview ? money(overview.payments.bookingAmount) : "—",
+        value: overview ? money(overview.payments.bookingAmount) : "â€”",
         icon: Banknote,
         hint: compareHint(overview, "bookingAmount"),
         href: "/admin/payments",
       },
       {
         label: "Payments",
-        value: overview?.payments.count ?? "—",
+        value: overview?.payments.count ?? "â€”",
         icon: CreditCard,
         href: "/admin/payments",
       },
@@ -1294,19 +1318,19 @@ export function DashboardWorkspace() {
     quality: [
       {
         label: "Average rating",
-        value: overview?.ratings.averageScore ?? "—",
+        value: overview?.ratings.averageScore ?? "â€”",
         icon: Star,
         href: "/admin/ratings",
       },
       {
         label: "Ratings submitted",
-        value: overview?.ratings.count ?? "—",
+        value: overview?.ratings.count ?? "â€”",
         icon: BadgeCheck,
         href: "/admin/ratings",
       },
       {
         label: "New technicians",
-        value: overview?.technicians.newProfiles ?? "—",
+        value: overview?.technicians.newProfiles ?? "â€”",
         icon: Wrench,
         href: "/admin/technicians",
       },
@@ -1314,35 +1338,41 @@ export function DashboardWorkspace() {
         label: "Active services",
         value: overview
           ? sumCounts(overview.catalog.currentServices, true)
-          : "—",
+          : "â€”",
         icon: PackageOpen,
         href: "/admin/categories",
       },
     ],
     operations: [
       {
-        label: "Chat messages",
+        label: "Live job chats",
         value: overview?.chat.messages ?? "—",
         icon: MessageSquareText,
-        href: "/admin/chats",
+        href: "/admin/job-chats",
+      },
+      {
+        label: "Technician service reviews",
+        value: "Review",
+        icon: Wrench,
+        href: "/admin/technician-services",
       },
       {
         label: "Unresolved disputes",
-        value: overview?.disputes.currentlyUnresolved ?? "—",
+        value: overview?.disputes.currentlyUnresolved ?? "â€”",
         icon: ShieldAlert,
         href: "/admin/disputes",
       },
       {
         label: "Cancellation requests",
-        value: overview ? sumCounts(overview.cancellationRequests) : "—",
+        value: overview ? sumCounts(overview.cancellationRequests) : "â€”",
         icon: ClipboardList,
         href: "/admin/jobs?group=cancelled",
       },
       {
         label: "Job offers",
-        value: overview ? sumCounts(overview.jobOffers) : "—",
+        value: overview ? sumCounts(overview.jobOffers) : "â€”",
         icon: Activity,
-        href: "/admin/matching",
+        href: "/admin/jobs?group=matching",
       },
     ],
   };
@@ -1383,7 +1413,7 @@ export function DashboardWorkspace() {
                 className="inline-flex items-center gap-1 font-medium text-brand-600 hover:text-brand-700"
                 onClick={() =>
                   void Promise.all(
-                    Object.values(analytics).map((queryResult) =>
+                    refreshableQueries.map((queryResult) =>
                       queryResult.refetch(),
                     ),
                   )
@@ -1553,7 +1583,7 @@ export function DashboardWorkspace() {
             </label>
             <span className="text-xs text-slate-500">
               Timezone: {TIMEZONE}
-              {services.isError && " · Service category filter unavailable"}
+              {services.isError && "Service category filter unavailable"}
             </span>
           </div>
         </CardBody>
@@ -1583,6 +1613,8 @@ export function DashboardWorkspace() {
             aria-selected={section === id}
             aria-controls={`dashboard-panel-${id}`}
             onClick={() => setSection(id)}
+            onMouseEnter={() => prefetchSection(id)}
+            onFocus={() => prefetchSection(id)}
             className={`inline-flex shrink-0 items-center gap-2 rounded-lg px-4 py-2.5 text-sm font-semibold transition-colors ${
               section === id
                 ? "bg-brand-600 text-white shadow-sm"
@@ -1622,12 +1654,12 @@ export function DashboardWorkspace() {
                   timeZone: overview.range.timezone,
                   dateStyle: "medium",
                 })}{" "}
-                –{" "}
+                {" "}
                 {new Date(overview.range.to).toLocaleDateString("en", {
                   timeZone: overview.range.timezone,
                   dateStyle: "medium",
                 })}{" "}
-                · End date exclusive
+                End date exclusive
               </p>
             )}
           </div>
@@ -1665,6 +1697,13 @@ export function DashboardWorkspace() {
                 "jobs.created",
                 "jobs.completed",
               ])}
+              interval={trends?.interval ?? "day"}
+              loading={trendLoading}
+            />
+            <TrendChart
+              title="Chat messages"
+              description="Messages created over the selected period"
+              series={filteredTrend(["chat.messages"])}
               interval={trends?.interval ?? "day"}
               loading={trendLoading}
             />
@@ -1776,6 +1815,7 @@ export function DashboardWorkspace() {
                     row.count,
                   ],
                 )}
+                loading={analytics.overview.isPending}
               />
             </div>
           </div>
@@ -1815,6 +1855,7 @@ export function DashboardWorkspace() {
                 money(row.amount),
               ])}
               emptyText="No payments were recorded in this period."
+              loading={breakdownLoading}
             />
           </div>
         )}
@@ -1834,7 +1875,7 @@ export function DashboardWorkspace() {
               />
               <BarChart
                 title="Rating criteria"
-                description="Average customer score by rating item (1–5)"
+                description="Average customer score by rating item (15)"
                 rows={ratingRows}
                 loading={breakdownLoading}
               />
@@ -1861,13 +1902,10 @@ export function DashboardWorkspace() {
                   technician.rank,
                   technician.fullName,
                   technician.completedJobs,
-                  technician.averageRating?.toFixed(2) ?? "—",
+                  technician.averageRating?.toFixed(2) ?? "â€”",
                 ])}
-                emptyText={
-                  analytics.topTechnicians.isPending
-                    ? "Loading technician rankings…"
-                    : "No completed jobs in this period."
-                }
+                emptyText="No completed jobs in this period."
+                loading={analytics.topTechnicians.isPending}
               />
             </div>
             <DataTable
@@ -1878,6 +1916,7 @@ export function DashboardWorkspace() {
                 breakdowns?.catalog.servicesByCategoryAndStatus ?? [],
                 (row) => row.category.name ?? "Uncategorized",
               ).map((row) => [row.label, row.value])}
+              loading={breakdownLoading}
             />
           </div>
         )}
@@ -1926,11 +1965,11 @@ export function DashboardWorkspace() {
                       </span>
                       <div className="min-w-0 flex-1">
                         <p className="truncate text-sm font-medium text-slate-800">
-                          {event.action.replaceAll("_", " ")} ·{" "}
+                          {event.action.replaceAll("_", " ")} {" "}
                           {event.entityType}
                         </p>
                         <p className="mt-0.5 truncate text-xs text-slate-500">
-                          {event.actor?.fullName ?? "System"} ·{" "}
+                          {event.actor?.fullName ?? "System"} {" "}
                           {formatRelative(event.createdAt)}
                         </p>
                       </div>
@@ -1939,7 +1978,7 @@ export function DashboardWorkspace() {
                 ) : (
                   <p className="px-6 py-10 text-center text-sm text-slate-500">
                     {analytics.activity.isPending
-                      ? "Loading recent activity…"
+                      ? "Loading recent activityâ€¦"
                       : "No activity in this period."}
                   </p>
                 )}
@@ -1959,6 +1998,7 @@ export function DashboardWorkspace() {
                   sumCounts(overview?.technicianDocuments ?? []),
                 ],
               ]}
+              loading={analytics.overview.isPending}
             />
             <div className="grid gap-6 xl:grid-cols-2">
               <VerificationQueue />

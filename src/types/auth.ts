@@ -1,9 +1,11 @@
+﻿export type StaffAuthRole = "SUPER_ADMIN" | "ADMIN" | "ACCOUNTANT" | "SUPPORT";
 
 export interface AdminUser {
   id: string;
   fullName: string;
   email: string;
-  role: 'ADMIN';
+  role: StaffAuthRole | string;
+  staffRole?: StaffAuthRole;
 }
 
 export interface LoginResponse {

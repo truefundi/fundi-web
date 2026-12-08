@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import {
   keepPreviousData,
@@ -126,7 +126,7 @@ function matchesQuery(
   return true;
 }
 
-export function useUsers(query: UserQuery) {
+export function useUsers(query: UserQuery, enabled = true) {
   const isStaffSubRole =
     query.role && STAFF_ROLES.includes(query.role as StaffRole);
 
@@ -137,14 +137,14 @@ export function useUsers(query: UserQuery) {
 
   return useQuery({
     queryKey: userKeys.list(query),
-    queryFn: async () => {
+    queryFn: async ({ signal }) => {
       let baseItems: ManagedStaffRecord[] = [];
       let basePage = query.page ?? 1;
       let basePageSize = query.pageSize ?? 10;
       let baseTotal = 0;
 
       try {
-        const response = await usersApi.list(backendQuery);
+        const response = await usersApi.list(backendQuery, signal);
         basePage = response.page;
         basePageSize = response.pageSize;
         baseTotal = response.total;
@@ -161,7 +161,9 @@ export function useUsers(query: UserQuery) {
             staffRole: effectiveRole,
           };
         });
-      } catch {
+      } catch (error) {
+        // Never mask query cancellation as an empty staff list.
+        if (signal.aborted) throw error;
         // Fallback smoothly when backend endpoint is unavailable
         baseItems = [];
       }
@@ -231,6 +233,7 @@ export function useUsers(query: UserQuery) {
       };
     },
     placeholderData: keepPreviousData,
+    enabled,
   });
 }
 
@@ -265,10 +268,20 @@ export function useCreateUser() {
       };
 
       try {
+        const normalizedPhone = (() => {
+          const digits = payload.phone.replace(/[^\d+]/g, "");
+          if (digits.startsWith("+250")) return digits.slice(0, 13);
+          if (digits.startsWith("250")) return `+${digits.slice(0, 12)}`;
+          if (digits.startsWith("0")) return `+250${digits.slice(1, 10)}`;
+          return digits.startsWith("+") ? digits.slice(0, 13) : `+250${digits.slice(0, 9)}`;
+        })();
+
         const { data } = await api.post("/users", {
-          ...payload,
-          role: isStaff ? "ADMIN" : payload.role,
-          ...(isStaff ? { staffRole: payload.role } : {}),
+          fullName: payload.name.trim(),
+          phoneNumber: normalizedPhone,
+          email: payload.email.trim().toLowerCase(),
+          role: payload.role,
+          status: "ACTIVE",
         });
         const rawData = data as { id?: string; user?: { id?: string }; data?: { id?: string } } | null | undefined;
         const createdId = rawData?.id ?? rawData?.user?.id ?? rawData?.data?.id ?? id;
@@ -457,3 +470,4 @@ export function useLogAdminAction() {
     },
   });
 }
+

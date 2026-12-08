@@ -6,13 +6,19 @@ const dotColour = { progress: 'bg-blue-500', action: 'bg-amber-500', success: 'b
 const time = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit' });
 
 /** Every status change on the job, newest first: the job's audit trail. */
-export function JobTimeline({ events }: { events: JobEvent[] }) {
+export function JobTimeline({
+  events,
+  compact = false,
+}: {
+  events: JobEvent[];
+  compact?: boolean;
+}) {
   const ordered = [...events].reverse();
 
   return (
-    <ol className="relative space-y-6">
+    <ol className={cn('relative', compact ? 'space-y-3' : 'space-y-6')}>
       {ordered.map((event, i) => (
-        <li key={event.id} className="relative flex gap-4">
+        <li key={event.id} className={cn('relative flex', compact ? 'gap-3' : 'gap-4')}>
           {i < ordered.length - 1 && <span className="absolute left-[5px] top-4 h-[calc(100%+0.5rem)] w-px bg-slate-200" aria-hidden />}
           <span
             className={cn('relative mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full', dotColour[JOB_STATUS_TONE[event.status]])}
@@ -20,12 +26,16 @@ export function JobTimeline({ events }: { events: JobEvent[] }) {
           />
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-baseline justify-between gap-x-4">
-              <p className="text-sm font-medium text-slate-900">{event.title}</p>
-              <time dateTime={event.at} className="text-xs text-slate-500">
+              <p className={cn('font-medium text-slate-900', compact ? 'text-xs' : 'text-sm')}>
+                {event.title}
+              </p>
+              <time dateTime={event.at} className={cn('text-slate-500', compact ? 'text-[11px]' : 'text-xs')}>
                 {formatDate(event.at)}, {time.format(new Date(event.at))}
               </time>
             </div>
-            <p className="mt-0.5 text-sm text-slate-600">{event.text}</p>
+            <p className={cn('mt-0.5 text-slate-600', compact ? 'text-xs' : 'text-sm')}>
+              {event.text}
+            </p>
           </div>
         </li>
       ))}
