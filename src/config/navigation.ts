@@ -41,7 +41,7 @@ export const navigation: NavSection[] = [
     title: "Operations",
     items: [
       { label: "Jobs", href: "/admin/jobs", icon: Briefcase, permission: "view:jobs" },
-      { label: "Chats", href: "/admin/chats", icon: MessageSquare, permission: "manage:requests" },
+      { label: "Chats", href: "/admin/job-chats", icon: MessageSquare, permission: "manage:requests" },
       { label: "Broadcasts", href: "/admin/broadcasts", icon: Radio, permission: "manage:requests" },
       { label: "Disputes", href: "/admin/disputes", icon: Scale, permission: "manage:requests" },
       { label: "Ratings", href: "/admin/ratings", icon: Star, permission: "view:jobs" },
