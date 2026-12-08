@@ -40,7 +40,7 @@ export function HowItWorks() {
           </ol>
         </div>
       </section>
-      <section className="bg-slate-900 py-14 sm:py-16">
+      <section id="download" className="scroll-mt-16 bg-slate-900 py-14 sm:py-16">
         <div className="mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8">
           <h1 className="max-w-4xl text-4xl font-bold text-white sm:text-5xl">
             Get started with Fundi
