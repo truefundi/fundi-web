@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import {
   keepPreviousData,
@@ -268,10 +268,20 @@ export function useCreateUser() {
       };
 
       try {
+        const normalizedPhone = (() => {
+          const digits = payload.phone.replace(/[^\d+]/g, "");
+          if (digits.startsWith("+250")) return digits.slice(0, 13);
+          if (digits.startsWith("250")) return `+${digits.slice(0, 12)}`;
+          if (digits.startsWith("0")) return `+250${digits.slice(1, 10)}`;
+          return digits.startsWith("+") ? digits.slice(0, 13) : `+250${digits.slice(0, 9)}`;
+        })();
+
         const { data } = await api.post("/users", {
-          ...payload,
-          role: isStaff ? "ADMIN" : payload.role,
-          ...(isStaff ? { staffRole: payload.role } : {}),
+          fullName: payload.name.trim(),
+          phoneNumber: normalizedPhone,
+          email: payload.email.trim().toLowerCase(),
+          role: payload.role,
+          status: "ACTIVE",
         });
         const rawData = data as { id?: string; user?: { id?: string }; data?: { id?: string } } | null | undefined;
         const createdId = rawData?.id ?? rawData?.user?.id ?? rawData?.data?.id ?? id;
@@ -460,3 +470,4 @@ export function useLogAdminAction() {
     },
   });
 }
+

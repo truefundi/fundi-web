@@ -95,6 +95,13 @@ export type BackendJob = {
   createdAt: string;
   updatedAt: string;
   completedAt?: string | null;
+  quote?: Job['quote'] | null;
+  quoteStatus?: Job['quoteStatus'];
+  additionalWork?: Job['additionalWork'] | null;
+  additionalWorkStatus?: Job['additionalWorkStatus'];
+  additionalWorkApproved?: boolean | null;
+  settlementMethod?: Job['settlementMethod'] | null;
+  repairSettlementAmount?: number | null;
   rating?: Rating | null;
   bookingPayment?: { amount: number; status?: string } | null;
   cancellationReason?: string | null;
