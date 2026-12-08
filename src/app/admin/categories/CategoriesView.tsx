@@ -223,7 +223,10 @@ export function CategoriesView() {
     refetchCategories();
   };
 
-  const formCategories = useMemo<CatalogCategory[]>(() => categories, [categories]);
+  const formCategories = useMemo<CatalogCategory[]>(
+    () => categoriesData ?? [],
+    [categoriesData],
+  );
 
   const activeCategories = useMemo(
     () => categories.filter((category) => category.isActive),

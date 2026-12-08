@@ -3454,9 +3454,24 @@ const isFieldMissing = (field: keyof JobFormInput): boolean => {
         open={paymentModalOpen}
         onClose={() => setPaymentModalOpen(false)}
         serviceCategoryId={selectedService?.id}
+        adminCustomerId={input.customerId || ''}
         serviceName={input.service || 'Service'}
         requestType={input.requestType}
         fallbackAmount={fee}
+        onClaimSubmitted={(submittedClaimId) => {
+          setPaymentModalOpen(false);
+          setClaimId(submittedClaimId);
+          setClaimSubmitted(true);
+          setPaymentConfirmed(false);
+          setAutoCreateRequested(true);
+          verifiedClaimIdRef.current = null;
+          handledClaimStatusRef.current = null;
+          autoCreateStartedRef.current = false;
+          set('paymentId', '');
+          toast(
+            `Payment claim submitted for ${feeDisplay}. We’ll check for Fundi’s decision automatically.`,
+          );
+        }}
         onSuccess={() => {
           setPaymentModalOpen(false);
           setClaimId(undefined);
