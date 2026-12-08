@@ -1,4 +1,4 @@
-﻿'use client';
+'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
@@ -284,14 +284,25 @@ export function PaymentsView() {
   const updateCompletedPayment = useUpdateCompletedPayment();
   const deleteCompletedPayment = useDeleteCompletedPayment();
 
-  const { data: staffData, isLoading: isStaffLoading } = useUsers(
+  const { data: allStaffUsers, isLoading: isStaffLoading } = useUsers(
     {
-      role: 'ADMIN',
       page: 1,
-      pageSize: 50,
+      pageSize: 100,
     },
     activeTab === 'staff-payroll',
   );
+
+  const [removedStaffIds, setRemovedStaffIds] = useState<Record<string, boolean>>({});
+  const staffItems = useMemo(() => {
+    const allowedRoles = new Set(['ADMIN', 'SUPER_ADMIN', 'ACCOUNTANT']);
+    return (allStaffUsers?.items ?? []).filter((member) => {
+      const id = String((member as { id?: unknown }).id ?? '');
+      if (id && removedStaffIds[id]) return false;
+      const rec = member as { staffRole?: unknown; role?: unknown };
+      const roleVal = String(rec.staffRole ?? rec.role ?? '').toUpperCase();
+      return allowedRoles.has(roleVal);
+    });
+  }, [allStaffUsers?.items, removedStaffIds]);
 
   const [paidJobIds, setPaidJobIds] = useState<Record<string, boolean>>({});
   const [paidStaffIds, setPaidStaffIds] = useState<Record<string, string>>({});
@@ -538,6 +549,22 @@ export function PaymentsView() {
     toast(`Payout recorded for ${payment.externalPaymentId}`, 'success');
   };
 
+  const handleRemoveStaff = (
+    staffId: string,
+    staffName: string,
+    roleLabel: string,
+  ) => {
+    setRemovedStaffIds((prev) => ({ ...prev, [staffId]: true }));
+    logAction.mutate({
+      actorId,
+      actorName,
+      actorRole,
+      action: 'REMOVED_STAFF_FROM_PAYROLL',
+      target: `${staffName} (${roleLabel})`,
+      details: `Removed ${staffName} from staff payroll list`,
+    });
+    toast(`Removed ${staffName} from payroll`, 'success');
+  };
   const handlePayStaff = (
     staffId: string,
     staffName: string,
@@ -656,7 +683,7 @@ export function PaymentsView() {
           )}
         >
           <Users className="h-4 w-4" />
-          Staff Payroll ({staffData?.items.length ?? 0})
+          Staff Payroll ({staffItems.length})
         </button>
 
         <button
@@ -1265,7 +1292,7 @@ export function PaymentsView() {
             </p>
           </div>
 
-          {!isStaffLoading && (staffData?.items.length ?? 0) === 0 ? (
+          {!isStaffLoading && staffItems.length === 0 ? (
             <EmptyState
               icon={Users}
               title="No staff members found"
@@ -1275,6 +1302,7 @@ export function PaymentsView() {
             <Table>
               <thead>
                 <tr>
+                  <Th className="w-12">#</Th>
                   <Th>Staff Member</Th>
                   <Th>Role</Th>
                   <Th>Contact</Th>
@@ -1283,9 +1311,9 @@ export function PaymentsView() {
               </thead>
               <tbody>
                 {isStaffLoading ? (
-                  <TableSkeleton columns={4} />
+                  <TableSkeleton columns={5} />
                 ) : (
-                  (staffData?.items ?? []).map((member) => {
+                  staffItems.map((member, index) => {
                     const staffRecord = member as {
                       id: string;
                       fullName?: string;
@@ -1314,6 +1342,7 @@ export function PaymentsView() {
 
                     return (
                       <Tr key={staffRecord.id}>
+                        <Td className="font-medium text-slate-500">{index + 1}</Td>
                         <Td>
                           <div className="flex items-center gap-2.5">
                             <Avatar name={displayName} size="sm" />
@@ -1327,25 +1356,42 @@ export function PaymentsView() {
                         </Td>
                         <Td className="text-xs text-slate-600">{contact}</Td>
                         <Td className="whitespace-nowrap text-right">
-                          {paidAt ? (
-                            <Badge tone="success">
-                              Paid {formatDate(paidAt)}
-                            </Badge>
-                          ) : (
+                          <div className="inline-flex items-center justify-end gap-2">
+                            {paidAt ? (
+                              <Badge tone="success">
+                                Paid {formatDate(paidAt)}
+                              </Badge>
+                            ) : (
+                              <Button
+                                size="sm"
+                                onClick={() =>
+                                  handlePayStaff(
+                                    staffRecord.id,
+                                    displayName,
+                                    roleLabel,
+                                  )
+                                }
+                              >
+                                <Banknote className="mr-1 h-3.5 w-3.5" />
+                                Record Salary
+                              </Button>
+                            )}
                             <Button
+                              type="button"
                               size="sm"
+                              variant="secondary"
                               onClick={() =>
-                                handlePayStaff(
+                                handleRemoveStaff(
                                   staffRecord.id,
                                   displayName,
                                   roleLabel,
                                 )
                               }
                             >
-                              <Banknote className="mr-1 h-3.5 w-3.5" />
-                              Record Salary
+                              <Trash2 className="mr-1 h-3.5 w-3.5" />
+                              Remove
                             </Button>
-                          )}
+                          </div>
                         </Td>
                       </Tr>
                     );
