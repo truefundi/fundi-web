@@ -1,8 +1,13 @@
-import type { Metadata } from 'next';
-import { CategoriesView } from './CategoriesView';
+﻿import type { Metadata } from "next";
+import { RoleGuard } from "@/components/auth/RoleGuard";
+import { CategoriesView } from "./CategoriesView";
 
-export const metadata: Metadata = { title: 'Categories' };
+export const metadata: Metadata = { title: "Categories" };
 
 export default function CategoriesPage() {
-  return <CategoriesView />;
+  return (
+    <RoleGuard requiredPermission="catalog.view">
+      <CategoriesView />
+    </RoleGuard>
+  );
 }

@@ -1,4 +1,6 @@
-import type { UserRole } from "./user";
+﻿import type { UserRole } from "./user";
+
+export type StaffAuthRole = "SUPER_ADMIN" | "ADMIN" | "ACCOUNTANT" | "SUPPORT";
 
 export interface AdminUser {
   id: string;
@@ -6,7 +8,7 @@ export interface AdminUser {
   email: string;
   role: UserRole;
   /** Present when the account is a staff member. */
-  staffRole?: UserRole;
+  staffRole?: StaffAuthRole | UserRole;
 }
 
 export interface LoginResponse {

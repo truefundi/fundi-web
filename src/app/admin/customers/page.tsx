@@ -1,13 +1,16 @@
-import type { Metadata } from 'next';
-import { Suspense } from 'react';
-import { CustomersView } from './CustomersView';
+﻿import type { Metadata } from "next";
+import { Suspense } from "react";
+import { RoleGuard } from "@/components/auth/RoleGuard";
+import { CustomersView } from "./CustomersView";
 
-export const metadata: Metadata = { title: 'Customers' };
+export const metadata: Metadata = { title: "Customers" };
 
 export default function CustomersPage() {
   return (
     <Suspense>
-      <CustomersView />
+      <RoleGuard requiredPermission="users.view">
+        <CustomersView />
+      </RoleGuard>
     </Suspense>
   );
 }

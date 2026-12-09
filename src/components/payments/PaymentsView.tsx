@@ -664,7 +664,7 @@ export function PaymentsView() {
               />
             ) : (
               <>
-                <Table>
+                <Table stickyFirstColumn>
                   <thead>
                     <tr>
                       <Th>Date</Th>

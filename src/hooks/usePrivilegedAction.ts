@@ -2,7 +2,6 @@
 
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/components/ui';
-import type { AdminUser } from '@/types/auth';
 import type {
   AdminRole,
   ApprovalActionType,
@@ -12,10 +11,20 @@ import type {
 
 export type PrivilegedOutcome = 'executed' | 'blocked';
 
+function toAdminRole(value: unknown): AdminRole {
+  const role = String(value ?? '').toUpperCase();
+  if (role === 'SUPER_ADMIN' || role === 'ACCOUNTANT' || role === 'SUPPORT' || role === 'ADMIN') {
+    return role;
+  }
+  return 'ADMIN';
+}
+
 function actorFromUser(user: {
   id: string;
   fullName: string;
   email: string;
+  staffRole?: unknown;
+  role?: unknown;
 }): ApprovalActor {
   return {
     id: user.id,

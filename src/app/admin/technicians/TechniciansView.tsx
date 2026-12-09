@@ -168,7 +168,7 @@ export function TechniciansView() {
           />
         ) : (
           <>
-            <Table>
+            <Table stickyFirstColumn>
               <thead>
                 <tr>
                   <Th className="w-12">#</Th>

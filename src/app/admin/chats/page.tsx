@@ -1,13 +1,16 @@
-import type { Metadata } from 'next';
-import { Suspense } from 'react';
-import { ChatsView } from './ChatsView';
+﻿import type { Metadata } from "next";
+import { Suspense } from "react";
+import { RoleGuard } from "@/components/auth/RoleGuard";
+import { ChatsView } from "./ChatsView";
 
-export const metadata: Metadata = { title: 'Chats' };
+export const metadata: Metadata = { title: "Chats" };
 
 export default function ChatsPage() {
   return (
     <Suspense>
-      <ChatsView />
+      <RoleGuard requiredPermission="chat.view">
+        <ChatsView />
+      </RoleGuard>
     </Suspense>
   );
 }

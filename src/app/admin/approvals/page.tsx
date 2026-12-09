@@ -1,8 +1,13 @@
-import type { Metadata } from 'next';
-import { ApprovalsView } from './ApprovalsView';
+﻿import type { Metadata } from "next";
+import { RoleGuard } from "@/components/auth/RoleGuard";
+import { ApprovalsView } from "./ApprovalsView";
 
-export const metadata: Metadata = { title: 'Approvals' };
+export const metadata: Metadata = { title: "Approvals" };
 
 export default function ApprovalsPage() {
-  return <ApprovalsView />;
+  return (
+    <RoleGuard requiredPermission="technicians.approve">
+      <ApprovalsView />
+    </RoleGuard>
+  );
 }

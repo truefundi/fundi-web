@@ -627,7 +627,7 @@ export function StaffView() {
           />
         ) : (
           <>
-            <Table
+            <Table stickyFirstColumn
               minWidth={Math.max(1200, 760 + permissionKeys.length * 56)}
             >
               <thead>
