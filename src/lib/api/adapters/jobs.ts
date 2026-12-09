@@ -1,11 +1,15 @@
 
 import type {
+  ActiveJobOffer,
   BookingPaymentStatus,
   DisputeOutcome,
   Job,
   JobListItem,
+  JobCooperationStatus,
+  JobEvent,
   JobParty,
   JobStatus,
+  JobWorkStatus,
   Urgency,
   Rating,
 } from '@/types/job';
@@ -80,14 +84,26 @@ export type BackendJob = {
   offeredAmount?: number | null;
   priority?: 'LOW' | 'NORMAL' | 'HIGH' | 'URGENT';
   status: JobStatus;
+  cooperationStatus?: JobCooperationStatus;
+  workStatus?: JobWorkStatus;
+  workStatusBeforeHold?: JobWorkStatus | null;
+  workStatusReason?: string | null;
+  assignedAt?: string | null;
   bookingPaymentStatus?: BookingPaymentStatus;
   bookingFee?: number | null;
   currency?: string | null;
   createdAt: string;
   updatedAt: string;
   completedAt?: string | null;
+  quote?: Job['quote'] | null;
+  quoteStatus?: Job['quoteStatus'];
+  additionalWork?: Job['additionalWork'] | null;
+  additionalWorkStatus?: Job['additionalWorkStatus'];
+  additionalWorkApproved?: boolean | null;
+  settlementMethod?: Job['settlementMethod'] | null;
+  repairSettlementAmount?: number | null;
   rating?: Rating | null;
-  bookingPayment?: { amount: number } | null;
+  bookingPayment?: { amount: number; status?: string } | null;
   cancellationReason?: string | null;
   customer?: {
     id: string;
@@ -98,7 +114,10 @@ export type BackendJob = {
   currentTechnician?: {
     id: string;
     fullName: string;
+    phoneNumber?: string | null;
+    email?: string | null;
   } | null;
+  activeOffer?: ActiveJobOffer | null;
   dispute?: {
     reason: string;
     openedBy: string;
@@ -123,11 +142,46 @@ function mapDisputeOutcome(outcome?: string): DisputeOutcome {
   return 'partial';
 }
 
+function buildLifecycleEvents(job: BackendJob): JobEvent[] {
+  const events: JobEvent[] = [
+    {
+      id: `${job.id}-created`,
+      status: 'OPEN',
+      title: 'Job created',
+      text: `${job.service ?? 'Job'} request created for ${job.customer?.fullName ?? 'the customer'}.`,
+      at: job.createdAt,
+    },
+  ];
+
+  if (job.status === 'COMPLETED') {
+    events.push({
+      id: `${job.id}-completed`,
+      status: 'COMPLETED',
+      title: 'Job completed',
+      text: 'This job was marked completed.',
+      at: job.completedAt ?? job.updatedAt,
+    });
+  } else if (job.status === 'CANCELLED' || job.status === 'FAILED') {
+    events.push({
+      id: `${job.id}-${job.status.toLowerCase()}`,
+      status: job.status,
+      title: job.status === 'CANCELLED' ? 'Job cancelled' : 'Job failed',
+      text: job.cancellationReason || 'The job was closed.',
+      at: job.updatedAt,
+    });
+  }
+
+  return events.sort(
+    (first, second) => Date.parse(first.at) - Date.parse(second.at),
+  );
+}
+
 export function mapBackendJob(job: BackendJob): Job {
   const customer: JobParty = {
     id: job.customer?.id ?? '',
     name: job.customer?.fullName ?? 'Unknown customer',
     phone: job.customer?.phoneNumber ?? '',
+    email: job.customer?.email ?? null,
   };
 
   const bookingFee = job.bookingFee ?? job.bookingPayment?.amount ?? 0;
@@ -147,16 +201,34 @@ export function mapBackendJob(job: BackendJob): Job {
       ? {
           id: job.currentTechnician.id,
           name: job.currentTechnician.fullName,
-          phone: '',
+          phone: job.currentTechnician.phoneNumber ?? '',
+          email: job.currentTechnician.email ?? null,
         }
       : undefined,
+    activeOffer: job.activeOffer ?? undefined,
     status: job.status,
-    bookingPaymentStatus: job.bookingPaymentStatus ?? 'PAID',
+    cooperationStatus: job.cooperationStatus,
+    workStatus: job.workStatus,
+    workStatusBeforeHold: job.workStatusBeforeHold,
+    workStatusReason: job.workStatusReason ?? undefined,
+    assignedAt: job.assignedAt ?? undefined,
+    bookingPaymentStatus:
+      job.bookingPaymentStatus ??
+      (job.bookingPayment ? 'PAID' : 'PENDING'),
     bookingFee,
     currency: job.currency ?? 'RWF',
     createdAt: job.createdAt,
     updatedAt: job.updatedAt,
     visitFee: bookingFee,
+    quote: job.quote ?? undefined,
+    quoteStatus: job.quoteStatus ?? null,
+    additionalWork: job.additionalWork ?? undefined,
+    additionalWorkStatus: job.additionalWorkStatus ?? null,
+    additionalWorkApproved:
+      job.additionalWorkApproved ??
+      job.additionalWorkStatus === 'APPROVED',
+    settlementMethod: job.settlementMethod ?? undefined,
+    settlementAmount: job.repairSettlementAmount ?? undefined,
     completedAt: job.completedAt ?? undefined,
     cancellationReason: job.cancellationReason ?? undefined,
     rating: job.rating ?? undefined,
@@ -177,6 +249,6 @@ export function mapBackendJob(job: BackendJob): Job {
             : undefined,
         }
       : undefined,
-    events: [],
+    events: buildLifecycleEvents(job),
   };
 }

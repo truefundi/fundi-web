@@ -1,4 +1,4 @@
-import { dirname } from 'path';
+﻿import { dirname } from 'path';
 import { fileURLToPath } from 'url';
 import { FlatCompat } from '@eslint/eslintrc';
 
@@ -11,8 +11,9 @@ const eslintConfig = [
     ignores: [
       'node_modules/**',
       '.next/**',
-      '.next-*/**',
+      '.next-prod/**',
       'out/**',
+      'build/**',
       'next-env.d.ts',
     ],
   },

@@ -1,5 +1,5 @@
-
-export type AdminRole = 'ADMIN';
+﻿
+export type AdminRole = 'SUPER_ADMIN' | 'ADMIN' | 'ACCOUNTANT' | 'SUPPORT';
 
 export const ADMIN_ROLES: {
   value: AdminRole;
@@ -8,10 +8,28 @@ export const ADMIN_ROLES: {
   badgeTone: 'success' | 'warning' | 'progress';
 }[] = [
   {
+    value: 'SUPER_ADMIN',
+    label: 'Super Admin',
+    description: 'Full platform access including staff and governance.',
+    badgeTone: 'success',
+  },
+  {
     value: 'ADMIN',
     label: 'Administrator',
-    description: 'Full access to all administrative features and actions.',
+    description: 'Full access to administrative operations and accounts.',
     badgeTone: 'success',
+  },
+  {
+    value: 'ACCOUNTANT',
+    label: 'Accountant',
+    description: 'Financial oversight, commission rates, and dispute settlements.',
+    badgeTone: 'progress',
+  },
+  {
+    value: 'SUPPORT',
+    label: 'Support',
+    description: 'Operational support and user assistance.',
+    badgeTone: 'warning',
   },
 ];
 
@@ -41,7 +59,7 @@ export const PRIVILEGE_MATRIX: ActionPrivilegeDefinition[] = [
     category: 'User Onboarding',
     description: 'Approve user after verifying Certificate, National ID, and Phone Number match.',
     riskLevel: 'MEDIUM',
-    permissions: { ADMIN: 'DIRECT' },
+    permissions: { SUPER_ADMIN: 'DIRECT', ADMIN: 'DIRECT', ACCOUNTANT: 'RESTRICTED', SUPPORT: 'RESTRICTED' },
   },
   {
     actionType: 'SUSPEND_ACCOUNT',
@@ -49,7 +67,7 @@ export const PRIVILEGE_MATRIX: ActionPrivilegeDefinition[] = [
     category: 'Account Governance',
     description: 'Temporarily disable technician or customer access due to compliance or dispute issues.',
     riskLevel: 'HIGH',
-    permissions: { ADMIN: 'DIRECT' },
+    permissions: { SUPER_ADMIN: 'DIRECT', ADMIN: 'DIRECT', ACCOUNTANT: 'RESTRICTED', SUPPORT: 'RESTRICTED' },
   },
   {
     actionType: 'DELETE_USER',
@@ -57,7 +75,7 @@ export const PRIVILEGE_MATRIX: ActionPrivilegeDefinition[] = [
     category: 'Account Governance',
     description: 'Permanently remove an account and associated profile records from the platform.',
     riskLevel: 'CRITICAL',
-    permissions: { ADMIN: 'DIRECT' },
+    permissions: { SUPER_ADMIN: 'DIRECT', ADMIN: 'DIRECT', ACCOUNTANT: 'RESTRICTED', SUPPORT: 'RESTRICTED' },
   },
   {
     actionType: 'CHANGE_COMMISSION',
@@ -65,7 +83,7 @@ export const PRIVILEGE_MATRIX: ActionPrivilegeDefinition[] = [
     category: 'Financial & Business',
     description: 'Adjust the global percentage split for visit fees between Fundi and technicians.',
     riskLevel: 'CRITICAL',
-    permissions: { ADMIN: 'DIRECT' },
+    permissions: { SUPER_ADMIN: 'DIRECT', ADMIN: 'DIRECT', ACCOUNTANT: 'DIRECT', SUPPORT: 'RESTRICTED' },
   },
   {
     actionType: 'RESOLVE_DISPUTE',
@@ -73,7 +91,7 @@ export const PRIVILEGE_MATRIX: ActionPrivilegeDefinition[] = [
     category: 'Financial & Business',
     description: 'Issue official binding resolution and fund distribution on customer/technician disputes.',
     riskLevel: 'HIGH',
-    permissions: { ADMIN: 'DIRECT' },
+    permissions: { SUPER_ADMIN: 'DIRECT', ADMIN: 'DIRECT', ACCOUNTANT: 'DIRECT', SUPPORT: 'RESTRICTED' },
   },
   {
     actionType: 'FORCE_CANCEL_JOB',
@@ -81,7 +99,7 @@ export const PRIVILEGE_MATRIX: ActionPrivilegeDefinition[] = [
     category: 'Operations & Jobs',
     description: 'Administrative emergency cancellation of a confirmed, en-route, or in-progress repair.',
     riskLevel: 'MEDIUM',
-    permissions: { ADMIN: 'DIRECT' },
+    permissions: { SUPER_ADMIN: 'DIRECT', ADMIN: 'DIRECT', ACCOUNTANT: 'RESTRICTED', SUPPORT: 'RESTRICTED' },
   },
 ];
 
@@ -176,3 +194,5 @@ export interface ApprovalActor {
 export function permissionFor(role: AdminRole, actionType: ApprovalActionType): PermissionLevel {
   return getActionPrivilege(actionType).permissions[role];
 }
+
+

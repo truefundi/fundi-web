@@ -192,56 +192,9 @@ export function useJobSummary() {
   });
 }
 
-const JOB_PIPELINE_ORDER = [
-  "OPEN",
-  "ASSIGNED",
-  "IN_PROGRESS",
-  "PAUSED",
-  "COMPLETED",
-  "CANCELLED",
-  "FAILED",
-];
-
-function pipelineLabel(status: string): string {
-  return status
-    .toLowerCase()
-    .split("_")
-    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
-    .join(" ");
-}
-
 export function useJobPipeline() {
   return useQuery({
     queryKey: dashboardKeys.jobPipeline,
-    queryFn: ({ signal }) =>
-      dashboardApi.overview(
-        {
-          period: "currentMonth",
-          timezone: "Africa/Kigali",
-        },
-        signal,
-      ),
-    select: (overview): JobPipeline => {
-      const totals = new Map<string, number>();
-      for (const job of overview.jobs.createdByStatusAndRequestType) {
-        totals.set(job.status, (totals.get(job.status) ?? 0) + job.count);
-      }
-
-      const tracked = JOB_PIPELINE_ORDER.filter((status) => totals.has(status));
-      const extra = Array.from(totals.keys()).filter(
-        (status) => !JOB_PIPELINE_ORDER.includes(status),
-      );
-
-      return {
-        stages: [...tracked, ...extra].map((status) => ({
-          key: status.toLowerCase(),
-          label: pipelineLabel(status),
-          count: totals.get(status) ?? 0,
-          tracked: true,
-          description: `${pipelineLabel(status)} jobs in the current month`,
-        })),
-        generatedAt: overview.generatedAt,
-      };
-    },
+    queryFn: ({ signal }) => dashboardApi.jobPipeline(signal),
   });
 }

@@ -1,8 +1,5 @@
-import type { Metadata } from 'next';
-import { MatchingView } from './MatchingView';
-
-export const metadata: Metadata = { title: 'Matching' };
+﻿import { redirect } from 'next/navigation';
 
 export default function MatchingPage() {
-  return <MatchingView />;
+  redirect('/admin/jobs?group=matching');
 }

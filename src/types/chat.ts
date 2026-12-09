@@ -1,4 +1,4 @@
-import type { JobParty } from './job';
+import type { JobParty, JobWorkStatus } from './job';
 
 /**
 - Customers choose a technician in the mobile app and chat to agree on the visit.
@@ -7,12 +7,7 @@ import type { JobParty } from './job';
 - Conversations close once the job is completed between customer and technician.
  */
 export type ConversationStatus =
-  | 'pending'
-  | 'negotiating'
-  | 'agreed'
-  | 'declined'
-  | 'expired'
-  | 'closed';
+  'pending' | 'negotiating' | 'agreed' | 'declined' | 'expired' | 'closed';
 
 export const CONVERSATION_STATUSES: ConversationStatus[] = [
   'pending',
@@ -39,6 +34,7 @@ export interface ChatMessage {
   senderName?: string;
   text: string;
   at: string;
+  offer?: ChatOffer;
 }
 
 export interface Conversation {
@@ -50,6 +46,9 @@ export interface Conversation {
   technician: JobParty;
   /** Set when the customer and technician agreed and a job was created. */
   jobId?: string;
+  currency?: string;
+  offerCount?: number;
+  workStatus?: JobWorkStatus;
   jobReference?: string;
   /** Set when the customer declined this technician. */
   declineReason?: string;
@@ -60,9 +59,21 @@ export interface Conversation {
   messages: ChatMessage[];
   /** Whether the authenticated admin explicitly joined this conversation. */
   adminHasJoined?: boolean;
+  /** The chat-room ID used for ordinary participant messages, separate from negotiation ID. */
+  chatRoomId?: string;
 }
 
 export interface ConversationQuery {
   search?: string;
   status?: ConversationStatus;
+}
+
+export interface ChatOffer {
+  id: string;
+  amount: number;
+  currency: string;
+  status: string;
+  senderRole: 'customer' | 'technician';
+  notes?: string | null;
+  expiresAt?: string | null;
 }

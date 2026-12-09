@@ -1,4 +1,4 @@
-'use client';
+﻿'use client';
 
 import {
   createContext,
@@ -14,8 +14,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { authService } from '@/lib/auth-service';
 import { setUnauthorizedHandler } from '@/lib/api-client';
 import { staffKeys, useMyStaffAccess } from '@/hooks/useStaff';
-import type { AdminUser } from '@/types/auth';
-import type { UserRole } from '@/types/user';
+import type { AdminUser, StaffAuthRole } from '@/types/auth';
 import type { PermissionKey } from '@/types/staff';
 
 interface ActionResult {
@@ -32,23 +31,46 @@ interface AuthenticatorSetup {
 const SUPER_ADMIN_EMAIL = 'superadmin@fundi.rw';
 const SUPER_ADMIN_ID = '5becebe8-00ea-4ada-9443-cf3426b0f19f';
 
+function normalizeStaffRole(value: unknown): StaffAuthRole | undefined {
+  const upper = String(value ?? '').toUpperCase().trim();
+  if (
+    upper === 'SUPER_ADMIN' ||
+    upper === 'ADMIN' ||
+    upper === 'ACCOUNTANT' ||
+    upper === 'SUPPORT'
+  ) {
+    return upper;
+  }
+  return undefined;
+}
+
 function enrichAdminUser(rawUser: AdminUser | null): AdminUser | null {
   if (!rawUser) return null;
 
+  const normalizedEmail = rawUser.email?.toLowerCase().trim();
   const isSuperAdmin =
-    rawUser.email?.toLowerCase().trim() === SUPER_ADMIN_EMAIL ||
+    normalizedEmail === SUPER_ADMIN_EMAIL ||
     rawUser.id === SUPER_ADMIN_ID ||
     rawUser.fullName?.toLowerCase().trim() === 'super admin';
 
   if (isSuperAdmin) {
     return {
       ...rawUser,
-      role: 'SUPER_ADMIN' as AdminUser['role'],
-      staffRole: 'SUPER_ADMIN' as UserRole,
-    } as AdminUser;
+      role: 'SUPER_ADMIN',
+      staffRole: 'SUPER_ADMIN',
+    };
   }
 
-  return rawUser;
+  const resolvedRole =
+    normalizeStaffRole(rawUser.staffRole) ??
+    normalizeStaffRole(rawUser.role) ??
+    'ADMIN';
+
+  return {
+    ...rawUser,
+    role: resolvedRole,
+    staffRole: resolvedRole,
+  };
 }
 
 interface AuthContextValue {
@@ -142,12 +164,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (active && data) {
           setUser(data);
         }
-      } finally {
-        if (active) setIsLoading(false);
+      } catch {
+        // Ignore restore errors; protected routes handle unauthenticated state
       }
     }
 
-    void restoreSession();
+    void restoreSession().finally(() => {
+      if (active) setIsLoading(false);
+    });
 
     return () => {
       active = false;

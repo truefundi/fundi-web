@@ -3,19 +3,17 @@
 import { useEffect, useState } from 'react';
 import { HardHat, Star } from 'lucide-react';
 import { Avatar, Button, EmptyState, Modal, Spinner, useToast } from '@/components/ui';
-import { useReassignJob } from '@/hooks/useJobs';
+import { useProposeTechnician, useReassignJob } from '@/hooks/useJobs';
 import { useTechnicians } from '@/hooks/useTechnicians';
 import type { ServiceCategory } from '@/config/services';
 import { cn } from '@/lib/utils';
 import type { Job } from '@/types/job';
 
-/**
- * Lets the admin present a job to a technician for customer negotiation. The customer,
- * not the system, decides whether to accept the terms and continue the job.
- */
+/** Sends an open request for technician acceptance or directly reassigns an active job. */
 export function ReassignDialog({ job, open, onClose }: { job: Job; open: boolean; onClose: () => void }) {
   const toast = useToast();
   const reassign = useReassignJob();
+  const propose = useProposeTechnician();
   const [selected, setSelected] = useState<string | null>(null);
   const { data, isLoading } = useTechnicians({
     // Technician trades are the built-in services; a newly added service matches nobody yet.
@@ -33,14 +31,34 @@ export function ReassignDialog({ job, open, onClose }: { job: Job; open: boolean
     .filter((t) => t.id !== job.technician?.id)
     .sort((a, b) => Number(b.isAvailable) - Number(a.isAvailable) || b.rating - a.rating);
   const chosen = candidates.find((t) => t.id === selected);
+  const isNewRequest = job.status === 'OPEN' && !job.technician;
+  const isPending = reassign.isPending || propose.isPending;
 
   const confirm = () => {
     if (!chosen) return;
+    if (isNewRequest) {
+      propose.mutate(
+        {
+          id: job.id,
+          technicianId: chosen.id,
+          availabilityStatus: chosen.isAvailable ? 'ONLINE' : 'OFFLINE',
+        },
+        {
+          onSuccess: () => {
+            toast(`Request sent to ${chosen.name}. Price negotiation starts after they accept.`);
+            onClose();
+          },
+          onError: (err) => toast(err.message || 'Could not send the technician request', 'error'),
+        },
+      );
+      return;
+    }
+
     reassign.mutate(
       { id: job.id, technician: { id: chosen.id, name: chosen.name, phone: chosen.phone } },
       {
         onSuccess: () => {
-          toast(`Customer negotiation for job ${job.reference} is now with ${chosen.name}`);
+          toast(`Job ${job.reference} reassigned to ${chosen.name}`);
           onClose();
         },
         onError: (err) => toast(err.message || 'Could not reassign the job', 'error'),
@@ -52,15 +70,25 @@ export function ReassignDialog({ job, open, onClose }: { job: Job; open: boolean
     <Modal
       open={open}
       onClose={onClose}
-      title={job.technician ? 'Present another technician' : 'Present technician to customer'}
-      description={`Verified ${job.service} technicians are shown to the customer for negotiation. The customer decides whether the match proceeds.`}
+      title={
+        isNewRequest
+          ? 'Send request to technician'
+          : job.technician
+            ? 'Reassign job'
+            : 'Present technician to customer'
+      }
+      description={
+        isNewRequest
+          ? `Send this ${job.service} request to a verified technician. They must accept before price negotiation begins.`
+          : `Reassign this job to a verified ${job.service} technician. The new assignment starts with fresh work progress.`
+      }
       footer={
         <>
-          <Button variant="secondary" onClick={onClose} disabled={reassign.isPending}>
+          <Button variant="secondary" onClick={onClose} disabled={isPending}>
             Cancel
           </Button>
-          <Button onClick={confirm} disabled={!chosen} loading={reassign.isPending}>
-            {job.technician ? 'Present technician' : 'Send to customer'}
+          <Button onClick={confirm} disabled={!chosen} loading={isPending}>
+            {isNewRequest ? 'Send request' : 'Reassign job'}
           </Button>
         </>
       }

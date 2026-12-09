@@ -12,11 +12,7 @@ export type JobRequestType = 'NORMAL' | 'SOS';
 
 export type PaymentClaimStatus = 'PENDING' | 'APPROVED' | 'REJECTED';
 
-export type PaymentClaimMethod =
-  | 'MOBILE_MONEY'
-  | 'PAY_CODE'
-  | 'MTN'
-  | 'AIRTEL';
+export type PaymentClaimMethod = string;
 
 export interface BookingPayment {
   id: string;
@@ -71,7 +67,7 @@ export interface PaymentClaim {
   serviceCategoryId: string;
   requestType?: JobRequestType | null;
   amount: number;
-  paymentMethod: PaymentClaimMethod | string;
+  paymentMethod: PaymentClaimMethod;
   paymentNumber: string;
   transactionRef?: string | null;
   status: PaymentClaimStatus;
@@ -232,6 +228,16 @@ export const paymentsApi = {
     );
   },
 
+  getClaim(claimId: string): Promise<PaymentClaim> {
+    return unwrap(
+      api.get<PaymentClaim>(`/admin/payment-claims/${claimId}`),
+    );
+  },
+
+  createAdminClaim(body: CreateAdminPaymentClaimInput): Promise<PaymentClaim> {
+    return unwrap(api.post<PaymentClaim>('/admin/payment-claims', body));
+  },
+
   reviewClaim(
     claimId: string,
     body: ReviewPaymentClaimInput,
@@ -239,5 +245,163 @@ export const paymentsApi = {
     return unwrap(
       api.patch<PaymentClaim>(`/admin/payment-claims/${claimId}/review`, body),
     );
+  },
+};
+
+export type BookingRequestType = 'NORMAL' | 'SOS';
+export type MobilePaymentProvider = 'MTN' | 'AIRTEL';
+export type PaymentMode = 'API' | 'MANUAL';
+
+export interface PaymentQuoteCharge {
+  id: string;
+  name: string;
+  description: string | null;
+  chargeType: 'FIXED' | 'PERCENTAGE';
+  value: number;
+  payer: 'CUSTOMER' | 'FUNDI';
+  amount: number;
+}
+
+export interface PaymentQuote {
+  serviceCategory: { id: string; name: string };
+  requestType: BookingRequestType;
+  currency: 'RWF';
+  baseFee: number;
+  charges: PaymentQuoteCharge[];
+  customerTotal: number;
+  fundiTotal: number;
+  total: number;
+}
+
+export interface PaymentProviderStatus {
+  provider: MobilePaymentProvider;
+  apiEnabled: boolean;
+  mode: PaymentMode;
+  apiAvailable: boolean;
+  executionMode: 'SIMULATED' | 'UNAVAILABLE' | string;
+  updatedAt: string | null;
+}
+
+export interface CheckoutPaymentMethod {
+  code: string;
+  name: string;
+  paymentCode: string | null;
+  instructions: string | null;
+}
+
+export interface InitiatePaymentInput {
+  provider: MobilePaymentProvider;
+  serviceCategoryId: string;
+  requestType?: BookingRequestType;
+  phoneNumber: string;
+  idempotencyKey: string;
+}
+
+export interface InitiatePaymentResponse {
+  transactionId: string;
+  status: 'PENDING' | 'SUCCESS' | 'FAILED' | string;
+  amount: number;
+  currency: string;
+  bookingPaymentId?: string | null;
+  message?: string;
+}
+
+export interface MyBookingPayment {
+  id: string;
+  externalPaymentId: string;
+  jobId: string | null;
+  serviceCategoryId: string;
+  service: string;
+  requestType: BookingRequestType;
+  status: 'VALID' | 'EXPIRED' | 'PAUSED' | 'RESUMED' | 'COMPLETED';
+  amount: number;
+  currency: string;
+  paidAt: string;
+  validUntil: string;
+  pricingDetails: PaymentQuote | null;
+}
+
+export interface CreatePaymentClaimInput {
+  serviceCategoryId: string;
+  requestType: BookingRequestType;
+  amount: number;
+  paymentMethod: PaymentClaimMethod;
+  paymentNumber: string;
+}
+
+export interface CreateAdminPaymentClaimInput extends CreatePaymentClaimInput {
+  customerId: string;
+}
+
+export interface PaymentClaimRecord {
+  id: string;
+  serviceCategoryId: string;
+  requestType: BookingRequestType;
+  amount: number;
+  paymentMethod: PaymentClaimMethod;
+  paymentNumber: string;
+  status: 'PENDING' | 'APPROVED' | 'REJECTED';
+  reviewNote: string | null;
+  reviewedAt: string | null;
+  createdAt: string;
+  bookingPayment: {
+    id: string;
+    jobId: string | null;
+    status: MyBookingPayment['status'];
+    amount: number;
+    paidAt: string;
+    validUntil: string;
+  } | null;
+  pricingDetails: PaymentQuote | null;
+}
+
+export const customerPaymentsApi = {
+  getQuote(
+    serviceCategoryId: string,
+    requestType: BookingRequestType = 'NORMAL',
+  ): Promise<PaymentQuote> {
+    const params = new URLSearchParams({
+      serviceCategoryId,
+      requestType,
+    });
+    return unwrap(
+      api.get<PaymentQuote>(`/payments/quote?${params.toString()}`),
+    );
+  },
+
+  listMethods(): Promise<CheckoutPaymentMethod[]> {
+    return unwrap(
+      api.get<CheckoutPaymentMethod[]>('/payments/methods'),
+    );
+  },
+
+  listProviders(): Promise<PaymentProviderStatus[]> {
+    return unwrap(api.get<PaymentProviderStatus[]>('/payments/providers'));
+  },
+
+  initiate(body: InitiatePaymentInput): Promise<InitiatePaymentResponse> {
+    return unwrap(
+      api.post<InitiatePaymentResponse>('/payments/initiate', body),
+    );
+  },
+
+  getTransaction(transactionId: string): Promise<InitiatePaymentResponse> {
+    return unwrap(
+      api.get<InitiatePaymentResponse>(`/payments/transactions/${transactionId}`),
+    );
+  },
+
+  submitClaim(body: CreatePaymentClaimInput): Promise<PaymentClaimRecord> {
+    return unwrap(
+      api.post<PaymentClaimRecord>('/payments/claims', body),
+    );
+  },
+
+  listMine(): Promise<MyBookingPayment[]> {
+    return unwrap(api.get<MyBookingPayment[]>('/payments/mine'));
+  },
+
+  listMyClaims(): Promise<PaymentClaimRecord[]> {
+    return unwrap(api.get<PaymentClaimRecord[]>('/payments/claims/mine'));
   },
 };

@@ -1,9 +1,8 @@
-import {
+﻿import {
   LayoutDashboard,
   Briefcase,
   MessageSquare,
   Radio,
-  GitMerge,
   Scale,
   Star,
   Wrench,
@@ -13,6 +12,7 @@ import {
   Megaphone,
   CreditCard,
   FileText,
+  BarChart3,
   UserCog,
   History,
   type LucideIcon,
@@ -40,12 +40,11 @@ export const navigation: NavSection[] = [
   {
     title: "Operations",
     items: [
-      { label: "Jobs", href: "/admin/jobs", icon: Briefcase, permission: "jobs.view" },
-      { label: "Chats", href: "/admin/chats", icon: MessageSquare, permission: "chat.view" },
-      { label: "Broadcasts", href: "/admin/broadcasts", icon: Radio, permission: "broadcasts.view" },
-      { label: "Matching", href: "/admin/matching", icon: GitMerge, permission: "jobs.view" },
-      { label: "Disputes", href: "/admin/disputes", icon: Scale, permission: "disputes.view" },
-      { label: "Ratings", href: "/admin/ratings", icon: Star, permission: "ratings.view" },
+      { label: "Jobs", href: "/admin/jobs", icon: Briefcase, permission: "view:jobs" },
+      { label: "Chats", href: "/admin/job-chats", icon: MessageSquare, permission: "manage:requests" },
+      { label: "Broadcasts", href: "/admin/broadcasts", icon: Radio, permission: "manage:requests" },
+      { label: "Disputes", href: "/admin/disputes", icon: Scale, permission: "manage:requests" },
+      { label: "Ratings", href: "/admin/ratings", icon: Star, permission: "view:jobs" },
     ],
   },
   {
@@ -56,7 +55,7 @@ export const navigation: NavSection[] = [
       { label: "Staff", href: "/admin/staff", icon: ShieldCheck, permission: "staff.view" },
     ],
   },
-{
+  {
     title: "Business",
     items: [
       { label: "Categories", href: "/admin/categories", icon: Tags, permission: "catalog.view" },
@@ -68,8 +67,9 @@ export const navigation: NavSection[] = [
   {
     title: "System",
     items: [
-      { label: "Users", href: "/admin/users", icon: UserCog, permission: "users.view" },
-      { label: "Audit Logs", href: "/admin/audit-logs", icon: History, permission: "audit.view" },
+      { label: "Users", href: "/admin/users", icon: UserCog, permission: "manage:staff" },
+      { label: "Audit Logs", href: "/admin/audit-logs", icon: History, permission: "view:audit_logs" },
+      { label: "Reports", href: "/admin/reports", icon: BarChart3, permission: "manage:finance" },
     ],
   },
 ];

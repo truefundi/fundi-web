@@ -43,6 +43,10 @@ export type BackendTechnician = {
   profilePictureUrl?: string | null;
   createdAt: string;
   updatedAt: string;
+  rating?: number | null;
+  averageRating?: number | null;
+  jobsCompleted?: number | null;
+  completedJobsCount?: number | null;
 };
 
 const STATUS: Record<BackendTechnician['user']['status'], AccountStatus> = {
@@ -86,8 +90,8 @@ export function mapBackendTechnician(profile: BackendTechnician): Technician {
     serviceExperiences,
     trades: serviceExperiences.map((row) => row.customName || ''),
     yearsExperience: profile.yearsOfExperience ?? 0,
-    rating: Number(profile.stats?.averageRating ?? 0),
-    jobsCompleted: profile.stats?.jobsCompleted ?? 0,
+    rating: Number(profile.stats?.averageRating ?? profile.rating ?? profile.averageRating ?? 0),
+    jobsCompleted: profile.stats?.jobsCompleted ?? profile.jobsCompleted ?? profile.completedJobsCount ?? 0,
     isAvailable: profile.availabilityStatus === 'ONLINE',
     verification: {
       status: VERIFICATION[profile.verificationStatus],

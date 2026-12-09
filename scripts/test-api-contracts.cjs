@@ -33,8 +33,15 @@ const { servicesApi } = require("../src/lib/api/endpoints/services.ts");
 const { dashboardApi } = require("../src/lib/api/endpoints/dashboard.ts");
 const { broadcastsApi } = require("../src/lib/api/endpoints/broadcasts.ts");
 const { jobsApi } = require("../src/lib/api/endpoints/jobs.ts");
-const { paymentsApi } = require("../src/lib/api/endpoints/payments.ts");
-const { mapBackendJobListItem, jobListItemToJob } = require("../src/lib/api/adapters/jobs.ts");
+const {
+  paymentsApi,
+  customerPaymentsApi,
+} = require("../src/lib/api/endpoints/payments.ts");
+const {
+  mapBackendJob,
+  mapBackendJobListItem,
+  jobListItemToJob,
+} = require("../src/lib/api/adapters/jobs.ts");
 const { QueryClient } = require("@tanstack/react-query");
 const { jobKeys } = require("../src/hooks/useJobs.ts");
 const { paymentKeys, invalidatePaymentDependents } = require("../src/hooks/usePayments.ts");
@@ -195,6 +202,33 @@ test("ratings are persisted and booking amounts are mapped", async () => {
   assert.equal(job.rating.overall, 5);
   assert.equal(job.visitFee, 5000);
 });
+test("completed job activity includes created and completed lifecycle entries", () => {
+  const job = mapBackendJob({
+    id: "completed-job",
+    service: "Car repair",
+    status: "COMPLETED",
+    createdAt: "2026-11-26T10:00:00.000Z",
+    updatedAt: "2026-11-27T14:00:00.000Z",
+    completedAt: "2026-11-27T13:30:00.000Z",
+    customer: { id: "customer", fullName: "Alex" },
+  });
+
+  assert.deepEqual(
+    job.events.map(({ title, status, at }) => ({ title, status, at })),
+    [
+      {
+        title: "Job created",
+        status: "OPEN",
+        at: "2026-11-26T10:00:00.000Z",
+      },
+      {
+        title: "Job completed",
+        status: "COMPLETED",
+        at: "2026-11-27T13:30:00.000Z",
+      },
+    ],
+  );
+});
 test("job creation includes payment and verified phone prerequisites", async () => {
   mockFetch((url, options) => {
     if (url.endsWith("/catalog/admin/services"))
@@ -226,12 +260,195 @@ test("job creation includes payment and verified phone prerequisites", async () 
   assert.equal(job.latitude, -1);
   assert.equal(job.offeredAmount, 20000);
 });
-test("conversation filters omit empty search when listing chat rooms", async () => {
+test("admin job flow previews matches and proposes the selected technician", async () => {
+  let requestCount = 0;
+  mockFetch((url, options) => {
+    requestCount++;
+    if (url.startsWith("/api/v1/admin/jobs/matching-technicians")) {
+      const parsed = new URL(url, "http://localhost");
+      assert.equal(parsed.searchParams.get("serviceCategoryId"), "category");
+      assert.equal(parsed.searchParams.get("includeOffline"), "true");
+      return reply([
+        {
+          technicianId: "technician",
+          availabilityStatus: "OFFLINE",
+          company: { id: "company", name: "Fundi Ltd" },
+        },
+      ]);
+    }
+
+    assert.equal(url, "/api/v1/admin/jobs/job/propose-technician");
+    assert.equal(options.method, "POST");
+    assert.deepEqual(JSON.parse(options.body), {
+      technicianId: "technician",
+      availabilityStatus: "OFFLINE",
+      companyId: "company",
+    });
+    return reply({
+      id: "job",
+      status: "OPEN",
+      createdAt: "2026-11-27T13:00:00.000Z",
+      updatedAt: "2026-11-27T13:00:00.000Z",
+      location: { latitude: -1, longitude: 30 },
+    });
+  });
+
+  const matches = await jobsApi.matchingTechnicians({
+    serviceCategoryId: "category",
+    latitude: -1,
+    longitude: 30,
+  });
+  const job = await jobsApi.proposeTechnician(
+    "job",
+    matches[0].technicianId,
+    matches[0].availabilityStatus,
+    matches[0].company.id,
+  );
+  assert.equal(requestCount, 2);
+  assert.equal(job.id, "job");
+});
+test("admin confirms completion through the customer-side job endpoint", async () => {
+  mockFetch((url, options) => {
+    assert.equal(url, "/api/v1/admin/jobs/job-1/confirm-completion");
+    assert.equal(options.method, "POST");
+    assert.equal(options.body, undefined);
+    return reply({ id: "job-1" });
+  });
+
+  await jobsApi.confirmCompletion("job-1");
+});
+test("conversation filters use backend enums and omit empty search", async () => {
   mockFetch((url) => {
-    assert.equal(url, "/api/v1/admin/chat/rooms?status=agreed");
-    return reply([]);
+    assert.equal(url, "/api/v1/admin/conversations?status=AGREED");
+    return reply({ data: [] });
   });
   assert.deepEqual(await chatsApi.list({ status: "agreed", search: "" }), []);
+});
+test("job detail loads the negotiation by job ID", async () => {
+  mockFetch((url) => {
+    if (url === "/api/v1/admin/conversations/by-job/job") {
+      return reply({
+        id: "conversation",
+        jobId: "job",
+        status: "NEGOTIATING",
+        request: { service: "Plumbing", description: "Repair a leaking tap." },
+        customer: { id: "customer", fullName: "Customer" },
+        technician: { id: "technician", fullName: "Technician" },
+        messages: [],
+      });
+    }
+    assert.fail(`Unexpected request: ${url}`);
+  });
+
+  const negotiation = await chatsApi.getByJobId("job");
+
+  assert.equal(negotiation.id, "conversation");
+  assert.equal(negotiation.status, "negotiating");
+});
+test("admin chat merges room messages and negotiation offers into read-only completion", async () => {
+  mockFetch((url) => {
+    if (url === "/api/v1/admin/conversations/conversation") {
+      return reply({
+        id: "conversation",
+        jobId: "job",
+        jobReference: "FD-1126001",
+        jobStatus: "COMPLETED",
+        status: "AGREED",
+        request: { service: "Plumbing", description: "Repair a leaking tap." },
+        customer: { id: "customer", fullName: "Customer" },
+        technician: { id: "technician", fullName: "Technician" },
+        messages: [
+          {
+            id: "offer",
+            senderRole: "TECHNICIAN",
+            type: "PRICE_OFFER",
+            createdAt: "2026-11-27T13:02:00.000Z",
+            offer: {
+              id: "offer1",
+              amount: 20000,
+              currency: "RWF",
+              status: "ACCEPTED",
+              senderRole: "TECHNICIAN",
+              notes: "Parts included",
+            },
+          },
+        ],
+      });
+    }
+    if (url === "/api/v1/admin/chat/rooms/by-job/job") {
+      return reply({
+        id: "room",
+        jobId: "job",
+        status: "COMPLETED",
+        job: { id: "job", status: "COMPLETED" },
+      });
+    }
+    assert.equal(
+      url,
+      "/api/v1/admin/chat/rooms/room/messages?limit=100",
+    );
+    return reply({
+      items: [
+        {
+          id: "chat-message",
+          senderRole: "CUSTOMER",
+          type: "TEXT",
+          text: "Thank you.",
+          createdAt: "2026-11-27T13:03:00.000Z",
+        },
+      ],
+      nextCursor: null,
+    });
+  });
+
+  const chat = await chatsApi.get("conversation");
+  assert.equal(chat.status, "closed");
+  assert.equal(chat.chatRoomId, "room");
+  assert.deepEqual(
+    chat.messages.map((message) => message.text),
+    ["Price offer: RWF 20,000 (accepted) — Parts included", "Thank you."],
+  );
+  assert.deepEqual(chat.messages[0].offer, {
+    id: "offer1",
+    amount: 20000,
+    currency: "RWF",
+    status: "ACCEPTED",
+    senderRole: "technician",
+    notes: "Parts included",
+  });
+});
+test("admin negotiation actions use customer-side endpoints and JSON bodies", async () => {
+  const requests = [];
+  mockFetch((url, options) => {
+    requests.push({
+      url,
+      method: options.method,
+      body: options.body ? JSON.parse(options.body) : undefined,
+    });
+    return reply({});
+  });
+
+  await chatsApi.sendPriceOffer("conversation", 30000, "Admin proposed price");
+  await chatsApi.acceptPriceOffer("conversation", "offer1");
+  await chatsApi.declinePriceOffer("conversation", "offer2", "Above budget");
+
+  assert.deepEqual(requests, [
+    {
+      url: "/api/v1/admin/conversations/conversation/offers",
+      method: "POST",
+      body: { amount: 30000, notes: "Admin proposed price" },
+    },
+    {
+      url: "/api/v1/admin/conversations/conversation/offers/offer1/accept",
+      method: "POST",
+      body: undefined,
+    },
+    {
+      url: "/api/v1/admin/conversations/conversation/offers/offer2/decline",
+      method: "POST",
+      body: { reason: "Above budget" },
+    },
+  ]);
 });
 test("all-user pagination uses one backend page instead of merging role pages", async () => {
   mockFetch((url) => {
@@ -435,6 +652,50 @@ test("payment defaults are bounded and completed-payment pages use the paginated
   await paymentsApi.list({ search: " " });
   await paymentsApi.list({ status: "COMPLETED" });
   assert.equal(requested[1].searchParams.get("status"), "COMPLETED");
+});
+
+test("checkout loads enabled payment methods and submits a claim using the configured method", async () => {
+  const method = {
+    code: "BANK_TRANSFER",
+    name: "Bank transfer",
+    paymentCode: null,
+    instructions: "Transfer to the listed account and enter the reference.",
+  };
+  const claimInput = {
+    serviceCategoryId: "category-1",
+    requestType: "SOS",
+    amount: 6000,
+    paymentMethod: method.code,
+    paymentNumber: "bank-ref-123",
+  };
+
+  mockFetch((url, options) => {
+    const parsed = new URL(url, "http://localhost");
+    if (parsed.pathname === "/api/v1/payments/methods") {
+      assert.equal(options.method, "GET");
+      return reply([method]);
+    }
+
+    assert.equal(parsed.pathname, "/api/v1/payments/claims");
+    assert.equal(options.method, "POST");
+    assert.deepEqual(JSON.parse(options.body), claimInput);
+    return reply({
+      id: "claim-1",
+      ...claimInput,
+      status: "PENDING",
+      reviewNote: null,
+      reviewedAt: null,
+      bookingPayment: null,
+      pricingDetails: null,
+    });
+  });
+
+  const methods = await customerPaymentsApi.listMethods();
+  assert.deepEqual(methods, [method]);
+  const claim = await customerPaymentsApi.submitClaim(claimInput);
+  assert.equal(claim.id, "claim-1");
+  assert.equal(claim.paymentMethod, "BANK_TRANSFER");
+  assert.equal(claim.status, "PENDING");
 });
 
 test("financial summary uses aggregate endpoint and retains totals beyond the displayed page", async () => {

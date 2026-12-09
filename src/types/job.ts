@@ -10,6 +10,14 @@ export type JobRequestType = 'NORMAL' | 'SOS';
 export const JOB_PRIORITIES: JobPriority[] = ['LOW', 'NORMAL', 'HIGH', 'URGENT'];
 
 export type BookingPaymentStatus = 'PENDING' | 'PAID' | 'FAILED';
+export type JobCooperationStatus = 'PENDING' | 'CONFIRMED';
+export type JobWorkStatus =
+  | 'PENDING'
+  | 'HEADING_TO_LOCATION'
+  | 'ARRIVED'
+  | 'IN_PROGRESS'
+  | 'ON_HOLD'
+  | 'COMPLETED';
 
 export const JOB_PRIORITY_LABEL: Record<JobPriority, string> = {
   LOW: 'Low',
@@ -114,12 +122,14 @@ export interface AdditionalWork {
 
 export interface Rating {
   overall: number;
-  quality: number;
-  professionalism: number;
-  arrival: number;
-  communication: number;
-  value: number;
+  quality?: number | null;
+  professionalism?: number | null;
+  arrival?: number | null;
+  communication?: number | null;
+  value?: number | null;
   comment: string;
+  responses?: { item: string; score: number }[];
+  ratedAt?: string | null;
 }
 
 export interface JobEvent {
@@ -135,6 +145,15 @@ export interface JobParty {
   id: string;
   name: string;
   phone: string;
+  email?: string | null;
+}
+
+export interface ActiveJobOffer {
+  id: string;
+  status: string;
+  technicianId: string;
+  technicianName: string;
+  expiresAt?: string;
 }
 
 /** Which account type the admin is creating a job for. */
@@ -195,7 +214,13 @@ export interface Job {
   location: string;
   customer: JobParty;
   technician?: JobParty;
+  activeOffer?: ActiveJobOffer | null;
   status: JobStatus;
+  cooperationStatus?: JobCooperationStatus;
+  workStatus?: JobWorkStatus;
+  workStatusBeforeHold?: JobWorkStatus | null;
+  workStatusReason?: string;
+  assignedAt?: string;
 
   /** Booking payment is separate from the job lifecycle status. */
   bookingPaymentStatus: BookingPaymentStatus;
@@ -211,9 +236,12 @@ export interface Job {
   visitFee: number;
   visitPaymentMethod?: PaymentMethod;
   quote?: Quote;
+  quoteStatus?: 'PENDING' | 'APPROVED' | 'DECLINED' | null;
   additionalWork?: AdditionalWork;
   additionalWorkApproved?: boolean;
+  additionalWorkStatus?: 'PENDING' | 'APPROVED' | 'DECLINED' | null;
   settlementMethod?: SettlementMethod;
+  settlementAmount?: number;
   rating?: Rating;
   completedAt?: string;
   cancellationReason?: string;

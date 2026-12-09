@@ -1,6 +1,11 @@
 'use client';
 
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  keepPreviousData,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query';
 import { useAuth } from '@/context/AuthContext';
 import { chatsApi } from '@/lib/api';
 import type { ConversationQuery } from '@/types/chat';
@@ -20,11 +25,12 @@ export function useChats(query: ConversationQuery) {
   });
 }
 
-export function useChat(id: string) {
+export function useChat(id: string, refetchInterval?: number) {
   const { user } = useAuth();
   return useQuery({
     queryKey: chatKeys.detail(id, user?.id),
     queryFn: ({ signal }) => chatsApi.get(id, user?.id, signal),
+    refetchInterval,
   });
 }
 

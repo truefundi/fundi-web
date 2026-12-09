@@ -88,6 +88,13 @@ function combineSignals(
   return combined.signal;
 }
 
+function errorDetails(body: unknown): Record<string, unknown> | undefined {
+  if (body && typeof body === 'object' && !Array.isArray(body)) {
+    return body as Record<string, unknown>;
+  }
+  return undefined;
+}
+
 export async function request<T>(
   endpoint: string,
   options: RequestOptions = {},
@@ -133,6 +140,7 @@ export async function request<T>(
     if (!response.ok) {
       return {
         error: errorMessage(data, `Request failed with status ${response.status}`),
+        details: errorDetails(data),
         statusCode: response.status,
       };
     }
@@ -160,7 +168,11 @@ export async function request<T>(
 }
 
 export class ApiError extends Error {
-  constructor(message: string, public statusCode: number) {
+  constructor(
+    message: string,
+    public statusCode: number,
+    public details?: Record<string, unknown>,
+  ) {
     super(message);
     this.name = 'ApiError';
   }
@@ -168,7 +180,7 @@ export class ApiError extends Error {
 
 export async function unwrap<T>(response: Promise<ApiResponse<T>>): Promise<T> {
   const res = await response;
-  if (res.error) throw new ApiError(res.error, res.statusCode);
+  if (res.error) throw new ApiError(res.error, res.statusCode, res.details);
   return res.data as T;
 }
 

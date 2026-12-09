@@ -25,6 +25,8 @@ import { useDebouncedValue, useUrlFilters } from '@/hooks/useUrlFilters';
 import { cn, formatRelative } from '@/lib/utils';
 import type { Conversation, ConversationStatus } from '@/types/chat';
 
+const EMPTY_CHATS: Conversation[] = [];
+
 const FILTER_KEYS = ['search', 'status'] as const;
 type Tab = 'all' | ConversationStatus;
 
@@ -50,7 +52,7 @@ export function ChatsView() {
     isFetching,
   } = useChats({});
 
-  const chatsList: Conversation[] = allChats ?? [];
+  const chatsList = allChats ?? EMPTY_CHATS;
 
   const summary = useMemo(() => {
     return {
@@ -75,6 +77,7 @@ export function ChatsView() {
           chat.service,
           chat.problem,
           chat.jobReference ?? '',
+          chat.jobId ?? '',
         ].some((value) => value.toLowerCase().includes(term));
 
       return matchesStatus && matchesSearch;
@@ -240,7 +243,7 @@ export function ChatsView() {
             description={
               values.search || status
                 ? 'Try a different search or filter.'
-                : 'Customers have not started any chats yet.'
+                : 'There are no technician negotiations to review yet.'
             }
           />
         ) : (

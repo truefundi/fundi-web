@@ -16,17 +16,37 @@ import {
 } from '@/types/job';
 import { api, ApiError, unwrap } from '../client';
 
-type JobLocationAndPayment = {
+type JobCoordinates = {
   latitude: number;
   longitude: number;
-  offeredAmount: number;
 };
 
-type BackendJobInput = JobInput & JobLocationAndPayment;
+type JobCreateExtras = JobCoordinates & {
+  offeredAmount?: number;
+};
 
-function validateJobLocationAndPayment(
-  input: JobLocationAndPayment,
-): void {
+type BackendJobInput = JobInput & JobCreateExtras;
+
+export interface MatchingTechnicianPreview {
+  technicianId: string;
+  availabilityStatus: 'ONLINE' | 'OFFLINE';
+  company?: { id: string; name: string } | null;
+}
+
+export type TechnicianOfferAvailability = MatchingTechnicianPreview['availabilityStatus'];
+
+export type TechnicianWorkStatus =
+  | 'HEADING_TO_LOCATION'
+  | 'ARRIVED'
+  | 'IN_PROGRESS'
+  | 'ON_HOLD'
+  | 'COMPLETED';
+
+function roundCoord(value: number): number {
+  return Math.round(value * 1_000_000) / 1_000_000;
+}
+
+function validateCoordinates(input: JobCoordinates): void {
   if (
     !Number.isFinite(input.latitude) ||
     input.latitude < -90 ||
@@ -42,11 +62,15 @@ function validateJobLocationAndPayment(
   ) {
     throw new ApiError('Please provide a valid longitude.', 400);
   }
+}
+
+function validateOptionalAmount(offeredAmount?: number): void {
+  if (offeredAmount === undefined) return;
 
   if (
-    !Number.isInteger(input.offeredAmount) ||
-    input.offeredAmount <= 0 ||
-    input.offeredAmount > 2_000_000_000
+    !Number.isInteger(offeredAmount) ||
+    offeredAmount <= 0 ||
+    offeredAmount > 2_000_000_000
   ) {
     throw new ApiError('Please enter a valid technician payment amount.', 400);
   }
@@ -126,6 +150,50 @@ export const jobsApi = {
     return unwrap(api.get('/admin/jobs/summary', { signal }));
   },
 
+  async matchingTechnicians(
+    input: JobCoordinates & { serviceCategoryId: string },
+  ): Promise<MatchingTechnicianPreview[]> {
+    return unwrap(
+      api.get<MatchingTechnicianPreview[]>('/admin/jobs/matching-technicians', {
+        query: {
+          ...input,
+          includeOffline: true,
+        },
+      }),
+    );
+  },
+
+  async proposeTechnician(
+    id: string,
+    technicianId: string,
+    availabilityStatus: TechnicianOfferAvailability,
+    companyId?: string,
+  ): Promise<Job> {
+    const response = await unwrap(
+      api.post(`/admin/jobs/${id}/propose-technician`, {
+        technicianId,
+        availabilityStatus,
+        ...(companyId ? { companyId } : {}),
+      }),
+    );
+    return mapBackendJob(response as Parameters<typeof mapBackendJob>[0]);
+  },
+
+async updateWorkStatus(
+    id: string,
+    workStatus: TechnicianWorkStatus,
+    reason?: string,
+  ): Promise<Job> {
+    const trimmedReason = reason?.trim();
+    const response = await unwrap(
+      api.patch(`/admin/jobs/${id}/work-status`, {
+        workStatus,
+        ...(trimmedReason ? { reason: trimmedReason } : {}),
+      }),
+    );
+    return mapBackendJob(response as Parameters<typeof mapBackendJob>[0]);
+  },
+
   async cancel(id: string, reason: string): Promise<Job> {
     const response = await unwrap(
       api.post(`/admin/jobs/${id}/cancel`, { reason }),
@@ -147,7 +215,8 @@ export const jobsApi = {
   async create(input: JobInput): Promise<Job> {
     const jobInput = input as BackendJobInput;
 
-    validateJobLocationAndPayment(jobInput);
+    validateCoordinates(jobInput);
+    validateOptionalAmount(jobInput.offeredAmount);
 
     if (!jobInput.problem.trim() || !jobInput.location.trim()) {
       throw new ApiError(
@@ -156,7 +225,7 @@ export const jobsApi = {
       );
     }
 
-    if (!jobInput.paymentId) {
+    if (!jobInput.paymentId?.trim()) {
       throw new ApiError(
         'A valid booking payment reference is required for this customer.',
         400,
@@ -168,18 +237,27 @@ export const jobsApi = {
       jobInput.otherServiceName,
     );
 
+    if (!serviceTarget.serviceCategoryId) {
+      throw new ApiError(
+        'A catalog service category is required to create a paid job booking.',
+        400,
+      );
+    }
+
     const payload = {
       customerId: jobInput.customerId,
-      paymentId: jobInput.paymentId,
+      paymentId: jobInput.paymentId.trim(),
       ...(jobInput.phoneVerificationId?.trim()
         ? { phoneVerificationId: jobInput.phoneVerificationId.trim() }
         : {}),
-      ...serviceTarget,
+      serviceCategoryId: serviceTarget.serviceCategoryId,
       description: jobInput.problem.trim(),
       locationAddress: jobInput.location.trim(),
-      latitude: jobInput.latitude,
-      longitude: jobInput.longitude,
-      offeredAmount: jobInput.offeredAmount,
+      latitude: roundCoord(jobInput.latitude),
+      longitude: roundCoord(jobInput.longitude),
+      ...(jobInput.offeredAmount !== undefined
+        ? { offeredAmount: jobInput.offeredAmount }
+        : {}),
       requestType: jobInput.requestType ?? 'NORMAL',
       priority: backendPriority(jobInput.urgency),
     };
@@ -192,7 +270,15 @@ export const jobsApi = {
   },
 
   async update(id: string, input: JobEditInput): Promise<Job> {
-    const edit = input as JobEditInput & Partial<JobLocationAndPayment>;
+    const edit = input as JobEditInput & Partial<JobCreateExtras>;
+
+    if (edit.latitude !== undefined || edit.longitude !== undefined) {
+      validateCoordinates({
+        latitude: edit.latitude ?? Number.NaN,
+        longitude: edit.longitude ?? Number.NaN,
+      });
+    }
+    validateOptionalAmount(edit.offeredAmount);
 
     const serviceTarget = await resolveServiceTarget(
       edit.service,
@@ -203,8 +289,8 @@ export const jobsApi = {
       ...serviceTarget,
       description: edit.problem.trim(),
       locationAddress: edit.location.trim(),
-      ...(edit.latitude !== undefined ? { latitude: edit.latitude } : {}),
-      ...(edit.longitude !== undefined ? { longitude: edit.longitude } : {}),
+      ...(edit.latitude !== undefined ? { latitude: roundCoord(edit.latitude) } : {}),
+      ...(edit.longitude !== undefined ? { longitude: roundCoord(edit.longitude) } : {}),
       ...(edit.offeredAmount !== undefined
         ? { offeredAmount: edit.offeredAmount }
         : {}),
@@ -227,6 +313,13 @@ export const jobsApi = {
       }),
     );
 
+    return mapBackendJob(response as Parameters<typeof mapBackendJob>[0]);
+  },
+
+  async confirmCompletion(id: string): Promise<Job> {
+    const response = await unwrap(
+      api.post(`/admin/jobs/${id}/confirm-completion`),
+    );
     return mapBackendJob(response as Parameters<typeof mapBackendJob>[0]);
   },
 
