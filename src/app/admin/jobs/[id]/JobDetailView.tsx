@@ -932,7 +932,7 @@ export function JobDetailView({ id }: { id: string }) {
           })
         }
         title="Delete this job?"
-        description="This action cannot be undone."
+        description="Only completed or cancelled jobs can be deleted. This action cannot be undone."
         confirmLabel="Delete job"
         destructive
         loading={deleteJob.isPending}

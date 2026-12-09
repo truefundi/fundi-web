@@ -97,9 +97,9 @@ export const canReassign = (job: Job) =>
 export const canEdit = (job: Job) =>
   job.status === 'OPEN' && job.bookingPaymentStatus === 'PENDING';
 
-/** Only unpaid OPEN jobs can be deleted. */
+/** Only completed or cancelled jobs can be deleted. */
 export const canDelete = (job: Job) =>
-  job.status === 'OPEN' && job.bookingPaymentStatus === 'PENDING';
+  job.status === 'COMPLETED' || job.status === 'CANCELLED';
 
 export const canCancel = (job: Job) =>
   job.status !== 'COMPLETED' && job.status !== 'CANCELLED';
