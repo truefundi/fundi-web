@@ -396,7 +396,7 @@ export default function LandingDraftPage() {
 
             <p className="text-center max-w-2xl text-sm leading-6 text-slate-600 sm:text-base">
 
-              One app for customers and technicians. Request a repair in minutes, or sign up to receive jobs near you.
+              One app for customers and technicians. Request a repair in minutes.
 
             </p>
 

@@ -32,12 +32,6 @@ export function TechnicianBenefits() {
           <FeatureGrid features={technicianBenefits} />
         </div>
         <div className="mt-8 sm:mt-10 text-center">
-          <Link
-            href="/signup"
-            className="inline-flex items-center gap-2 rounded-lg bg-brand-500 px-6 py-3.5 text-base font-semibold text-white hover:bg-brand-600"
-          >
-            Apply as a Fundi <ArrowRight className="h-4 w-4" aria-hidden />
-          </Link>
         </div>
       </div>
     </section>
