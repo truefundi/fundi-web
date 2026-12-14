@@ -1,12 +1,10 @@
-import { Smartphone } from "lucide-react";
-import { SectionHeading } from "./SectionHeading";
-import { steps } from "./content";
+import { SectionHeading } from './SectionHeading';
+import { StoreButton } from './StoreButton';
+import { steps } from './content';
 
 export function HowItWorks() {
   return (
     <>
-
-
       <section
         id="how-it-works"
         className="scroll-mt-16 bg-white py-12 sm:py-16"
@@ -49,23 +47,10 @@ export function HowItWorks() {
             Connect with trusted fundis and manage your jobs from the Fundi app.
           </p>
           <div className="mt-7 flex flex-col gap-3 sm:flex-row">
-            <span
-              className="inline-flex min-h-14 items-center gap-3 rounded-lg bg-brand-500 px-6 py-3 font-semibold text-white"
-              aria-label="Google Play, coming soon"
-            >
-              <Smartphone className="h-6 w-6 shrink-0" aria-hidden />
-              Download on Google Play
-            </span>
-            <span
-              className="inline-flex min-h-14 items-center gap-3 rounded-lg border border-slate-500 px-6 py-3 font-semibold text-white"
-              aria-label="iOS, coming soon"
-            >
-              <Smartphone className="h-6 w-6 shrink-0" aria-hidden />
-              Download on iOS
-            </span>
+            <StoreButton store="google-play" className="min-h-14" />
+            <StoreButton store="app-store" className="min-h-14" />
           </div>
-          <p className="mt-4 text-sm text-slate-300">
-          </p>
+          <p className="mt-4 text-sm text-slate-300"></p>
         </div>
       </section>
     </>
