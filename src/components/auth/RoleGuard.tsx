@@ -3,28 +3,28 @@
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/context/AuthContext";
-import { hasPermission, type Permission, type UserRole } from "@/types/user";
+import type { PermissionKey } from "@/types/staff";
 
 export function RoleGuard({
   requiredPermission,
   children,
 }: {
-  requiredPermission: Permission;
+  requiredPermission: PermissionKey;
   children: React.ReactNode;
 }) {
-  const { user, isLoading } = useAuth();
+  const { user, isLoading, isPermissionsLoading, hasPermission } = useAuth();
   const router = useRouter();
 
-  const effectiveRole = ((user as { staffRole?: UserRole } | null)?.staffRole ?? user?.role) as UserRole | undefined;
-  const isAllowed = hasPermission(effectiveRole, requiredPermission);
+  const isAllowed = hasPermission(requiredPermission);
+  const isChecking = isLoading || (Boolean(user) && isPermissionsLoading);
 
   useEffect(() => {
-    if (!isLoading && user && !isAllowed) {
+    if (!isChecking && user && !isAllowed) {
       router.replace("/admin");
     }
-  }, [isLoading, user, isAllowed, router]);
+  }, [isAllowed, isChecking, user, router]);
 
-  if (isLoading || !user || !isAllowed) {
+  if (isChecking || !user || !isAllowed) {
     return null;
   }
 

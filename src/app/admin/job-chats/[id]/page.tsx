@@ -1,9 +1,17 @@
-import type { Metadata } from 'next';
+import { notFound } from 'next/navigation';
+import { RoleGuard } from '@/components/auth/RoleGuard';
 import { JobChatDetailView } from './JobChatDetailView';
 
-export const metadata: Metadata = { title: 'Live job chat' };
-
-export default async function JobChatPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function JobChatDetailPage({
+  params,
+}: {
+  params: Promise<{ id: string }>;
+}) {
   const { id } = await params;
-  return <JobChatDetailView id={id} />;
+  if (!id) notFound();
+  return (
+    <RoleGuard requiredPermission="conversations.view">
+      <JobChatDetailView id={id} />
+    </RoleGuard>
+  );
 }

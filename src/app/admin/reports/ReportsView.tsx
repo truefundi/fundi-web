@@ -594,7 +594,7 @@ export function ReportsView() {
           </div>
         ) : (
           <>
-            <Table>
+            <Table stickyFirstColumn>
               <thead>
                 <tr>
                   {columns.map((col) => (
@@ -661,3 +661,4 @@ export function ReportsView() {
     </>
   );
 }
+
