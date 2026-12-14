@@ -3,8 +3,29 @@
 import { SERVICE_CATEGORIES, SERVICE_CATEGORY_STYLE } from '@/config/services';
 import { cn } from '@/lib/utils';
 import { SectionHeading } from './SectionHeading';
+import { StoreButton } from './StoreButton';
 import { serviceDescriptions } from './content';
-import { Smartphone } from 'lucide-react';
+import { BookingFeePaymentModal } from '@/components/payments/BookingFeePaymentModal';
+import { publicCatalogApi, type PublicCatalogService } from '@/lib/api/endpoints/services';
+
+function findMatchingCatalogService(
+  categoryLabel: string,
+  catalogServices: PublicCatalogService[],
+): PublicCatalogService | undefined {
+  const normalized = categoryLabel.trim().toLowerCase();
+  const slugified = normalized.replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+
+  return catalogServices.find((item) => {
+    const itemName = item.name?.trim().toLowerCase() ?? '';
+    const itemSlug = item.slug?.trim().toLowerCase() ?? '';
+    return (
+      itemName === normalized ||
+      (slugified && itemSlug === slugified) ||
+      itemName.includes(normalized) ||
+      normalized.includes(itemName)
+    );
+  });
+}
 
 export function Services() {
   return (
@@ -57,20 +78,8 @@ export function Services() {
             Connect with trusted fundis and manage your jobs from the Fundi app.
           </p>
           <div className="mt-7 flex flex-col gap-3 sm:flex-row">
-            <span
-              className="inline-flex min-h-14 items-center gap-3 rounded-lg bg-brand-500 px-6 py-3 font-semibold text-white"
-              aria-label="Google Play, coming soon"
-            >
-              <Smartphone className="h-6 w-6 shrink-0" aria-hidden />
-              Download on Google Play
-            </span>
-            <span
-              className="inline-flex min-h-14 items-center gap-3 rounded-lg border border-slate-500 px-6 py-3 font-semibold text-white"
-              aria-label="iOS, coming soon"
-            >
-              <Smartphone className="h-6 w-6 shrink-0" aria-hidden />
-              Download on iOS
-            </span>
+            <StoreButton store="google-play" className="min-h-14" />
+            <StoreButton store="app-store" className="min-h-14" />
           </div>
         </div>
       </section>
