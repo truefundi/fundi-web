@@ -128,7 +128,7 @@ export function UserFormDialog({
 
         if (!result.defaultsApplied) {
           toast(
-            `${name} updated, but role defaults could not be applied. Use "Apply role defaults" in the table to retry.`,
+            `${name} updated, but role defaults could not be applied. Open Permissions for this staff member and use "Role defaults" to retry.`,
             'error',
           );
         } else {
@@ -197,7 +197,8 @@ export function UserFormDialog({
             <p className="flex items-start gap-2 rounded-lg bg-emerald-50 px-3 py-2 text-xs text-emerald-800">
               <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
               {STAFF_ROLE_LABELS[createdAccount.role]} default permissions were
-              applied. You can fine-tune each permission in the staff table.
+              applied. You can fine-tune each permission from the Permissions
+              button in the staff table.
             </p>
           ) : (
             <p className="flex items-start gap-2 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">
@@ -206,8 +207,8 @@ export function UserFormDialog({
                 aria-hidden
               />
               The account was created, but default permissions could not be
-              applied. Use &quot;Apply role defaults&quot; in the staff table to
-              retry.
+              applied. Open Permissions for this staff member and use &quot;Role
+              defaults&quot; to retry.
             </p>
           )}
 

@@ -170,6 +170,44 @@ export function useUpdateStaffPermissions() {
   });
 }
 
+/**
+ * Persist a full permission set in one request. The dialog edits a local draft
+ * and saves once, so the UI never fires a request per toggle.
+ */
+export function useSaveStaffPermissions() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({
+      staffId,
+      permissions,
+    }: {
+      staffId: string;
+      permissions: PermissionKey[];
+    }) => {
+      const enabled = new Set(permissions);
+      return staffApi.updatePermissions(
+        staffId,
+        ASSIGNABLE_PERMISSION_KEYS.map((key) => ({
+          key,
+          enabled: enabled.has(key),
+        })) satisfies PermissionToggle[],
+      );
+    },
+    onSuccess: (access) => {
+      queryClient.setQueryData(staffKeys.access(access.id), access);
+      queryClient.setQueriesData<StaffPage>(
+        { queryKey: staffKeys.lists },
+        (page) => (page ? applyAccessToPage(page, access) : page),
+      );
+    },
+    onSettled: () => {
+      queryClient.invalidateQueries({ queryKey: staffKeys.lists });
+      queryClient.invalidateQueries({ queryKey: staffKeys.me });
+    },
+  });
+}
+
 export function useApplyStaffRoleDefaults() {
   const queryClient = useQueryClient();
 
