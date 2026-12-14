@@ -13,7 +13,7 @@ export function Download() {
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         <SectionHeading
           title="Get the Fundi app"
-          description="One app for customers and technicians. Request a repair in minutes, or sign up to receive jobs near you."
+          description="One app for customers and technicians. Request a repair in minutes."
         />
 
         <div className="mt-8 flex flex-col items-center justify-center gap-4 sm:flex-row">

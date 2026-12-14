@@ -31,12 +31,6 @@ export default function AboutUsPage() {
 
         <div className="mt-6 flex flex-wrap gap-4">
           <Link
-            href="/signup"
-            className="inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-amber-500 to-orange-600 px-6 py-3.5 text-sm font-bold text-white shadow-lg shadow-amber-500/25 transition-all hover:from-amber-600 hover:to-orange-700 hover:shadow-amber-500/35"
-          >
-            Join as Technician <ArrowRight className="h-4 w-4" />
-          </Link>
-          <Link
             href="/services"
             className="inline-flex items-center justify-center gap-2 rounded-xl border-2 border-slate-300 bg-white px-6 py-3.5 text-sm font-bold text-slate-700 transition-all hover:border-amber-500 hover:text-amber-700 hover:bg-slate-50"
           >
@@ -213,12 +207,6 @@ export default function AboutUsPage() {
                   <span>Grow your business with us</span>
                 </li>
               </ul>
-              <Link
-                href="/signup"
-                className="mt-6 inline-flex items-center gap-2 text-sm font-bold text-amber-600 transition-colors hover:text-amber-700"
-              >
-                Start Earning <ArrowRight className="h-4 w-4" />
-              </Link>
             </article>
 
             <article className="group rounded-3xl bg-white p-8 shadow-xl ring-1 ring-slate-200 transition-all hover:shadow-2xl hover:ring-amber-400">
