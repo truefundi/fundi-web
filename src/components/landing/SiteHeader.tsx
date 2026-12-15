@@ -203,7 +203,7 @@ export function SiteHeader() {
             </>
           )}
           <Link
-            href={isDraft ? '#get-app' : '/#download'}
+            href={pathname === '/how-it-works' ? '#download' : '/how-it-works#download'}
             className="rounded-lg bg-brand-500 px-4 py-2 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-brand-600"
           >
             Get App
@@ -331,7 +331,7 @@ export function SiteHeader() {
             </div>
           )}
           <Link
-            href={isDraft ? '#get-app' : '/#download'}
+            href={pathname === '/how-it-works' ? '#download' : '/how-it-works#download'}
             onClick={() => setOpen(false)}
             className="mt-4 block rounded-lg bg-brand-500 px-4 py-3 text-center text-sm font-semibold text-white transition-colors hover:bg-brand-600"
           >

@@ -26,13 +26,10 @@ import {
 
   Zap,
 
-  Apple,
-
-  Smartphone,
-
 } from 'lucide-react';
 
 import { LandingDraftHero } from '@/components/landing/LandingDraftHero';
+import { StoreButton } from '@/components/landing/StoreButton';
 
 
 
@@ -396,7 +393,7 @@ export default function LandingDraftPage() {
 
             <p className="text-center max-w-2xl text-sm leading-6 text-slate-600 sm:text-base">
 
-              One app for customers and technicians. Request a repair in minutes, or sign up to receive jobs near you.
+              One app for customers and technicians. Request a repair in minutes.
 
             </p>
 
@@ -404,45 +401,9 @@ export default function LandingDraftPage() {
 
           <div className="mt-8 flex flex-wrap justify-center gap-4">
 
-            <Link
+            <StoreButton store="app-store" href="#" />
 
-              href="#"
-
-              className="flex items-center gap-3 rounded-lg bg-[#071426] px-6 py-3 text-white transition-colors hover:bg-[#071426]/90"
-
-            >
-
-              <Apple className="h-6 w-6" />
-
-              <div>
-
-                <p className="text-xs">Download on the</p>
-
-                <p className="text-sm font-medium">App Store</p>
-
-              </div>
-
-            </Link>
-
-            <Link
-
-              href="#"
-
-              className="flex items-center gap-3 rounded-lg bg-[#071426] px-6 py-3 text-white transition-colors hover:bg-[#071426]/90"
-
-            >
-
-              <Smartphone className="h-6 w-6" />
-
-              <div>
-
-                <p className="text-xs">Get it on</p>
-
-                <p className="text-sm font-medium">Google Play</p>
-
-              </div>
-
-            </Link>
+            <StoreButton store="google-play" href="#" />
 
           </div>
 

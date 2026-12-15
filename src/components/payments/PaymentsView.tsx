@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import {
   Banknote,
@@ -39,7 +39,6 @@ import {
   useToast,
 } from '@/components/ui';
 
-import { BookingFeePaymentModal } from '@/components/payments/BookingFeePaymentModal';
 import { RoleGuard } from '@/components/auth/RoleGuard';
 import { useAuth } from '@/context/AuthContext';
 import {
@@ -71,8 +70,7 @@ type FinanceTab =
   | 'booking-fees'
   | 'payment-claims'
   | 'technician-payouts'
-  | 'staff-payroll'
-  | 'booking-checkout';
+  | 'staff-payroll';
 type StatusFilter = 'all' | BookingPaymentStatus;
 type ClaimFilter = 'ALL' | PaymentClaimStatus;
 
@@ -168,44 +166,6 @@ export function PaymentsView() {
     setSearchTerm(value);
     setPage(1);
   });
-  const [checkoutOpen, setCheckoutOpen] = useState(false);
-  const [paymentMethods, setPaymentMethods] = useState<
-    Array<{
-      id: 'MTN_MOMO' | 'AIRTEL_MONEY' | 'CARD' | 'DIGITAL_BANKING';
-      label: string;
-      description: string;
-      active: boolean;
-    }>
-  >([
-    {
-      id: 'MTN_MOMO',
-      label: 'MTN Mobile Money',
-      description: 'Mobile money push & pay code',
-      active: true,
-    },
-    {
-      id: 'AIRTEL_MONEY',
-      label: 'Airtel Money',
-      description: 'Airtel wallet & pay code',
-      active: true,
-    },
-    {
-      id: 'DIGITAL_BANKING',
-      label: 'Digital Banking',
-      description: 'Bank transfer & digital banking',
-      active: true,
-    },
-  ]);
-
-  const togglePaymentMethod = (
-    id: 'MTN_MOMO' | 'AIRTEL_MONEY' | 'CARD' | 'DIGITAL_BANKING',
-  ) => {
-    setPaymentMethods((prev) =>
-      prev.map((method) =>
-        method.id === id ? { ...method, active: !method.active } : method,
-      ),
-    );
-  };
 
   const {
     data: paymentPage,
@@ -245,27 +205,6 @@ export function PaymentsView() {
     }
   }, [completed.data, completed.isFetching, completedPage]);
 
-  const seenPaymentIds = useRef<Set<string> | null>(null);
-
-  useEffect(() => {
-    if (isLoading || isError) return;
-
-    const paymentIds = new Set(payments.map((payment) => payment.id));
-    if (seenPaymentIds.current) {
-      for (const payment of payments) {
-        if (
-          !seenPaymentIds.current.has(payment.id) &&
-          ['VALID', 'RESUMED'].includes(payment.status)
-        ) {
-          toast(
-            `Payment confirmed for ${payment.customer.fullName} (${formatMoney(payment.amount)}).`,
-          );
-        }
-      }
-    }
-    seenPaymentIds.current = paymentIds;
-  }, [isError, isLoading, payments, toast]);
-
   const [claimFilter, setClaimFilter] = useState<ClaimFilter>('ALL');
   const {
     data: claims = [],
@@ -284,25 +223,14 @@ export function PaymentsView() {
   const updateCompletedPayment = useUpdateCompletedPayment();
   const deleteCompletedPayment = useDeleteCompletedPayment();
 
-  const { data: allStaffUsers, isLoading: isStaffLoading } = useUsers(
+  const { data: staffData, isLoading: isStaffLoading } = useUsers(
     {
+      role: 'ADMIN',
       page: 1,
-      pageSize: 100,
+      pageSize: 50,
     },
     activeTab === 'staff-payroll',
   );
-
-  const [removedStaffIds, setRemovedStaffIds] = useState<Record<string, boolean>>({});
-  const staffItems = useMemo(() => {
-    const allowedRoles = new Set(['ADMIN', 'SUPER_ADMIN', 'ACCOUNTANT']);
-    return (allStaffUsers?.items ?? []).filter((member) => {
-      const id = String((member as { id?: unknown }).id ?? '');
-      if (id && removedStaffIds[id]) return false;
-      const rec = member as { staffRole?: unknown; role?: unknown };
-      const roleVal = String(rec.staffRole ?? rec.role ?? '').toUpperCase();
-      return allowedRoles.has(roleVal);
-    });
-  }, [allStaffUsers?.items, removedStaffIds]);
 
   const [paidJobIds, setPaidJobIds] = useState<Record<string, boolean>>({});
   const [paidStaffIds, setPaidStaffIds] = useState<Record<string, string>>({});
@@ -376,10 +304,6 @@ export function PaymentsView() {
     decision: 'APPROVED' | 'REJECTED',
   ) => {
     const trimmedNote = reviewNotes[claim.id]?.trim();
-    if (decision === 'REJECTED' && !trimmedNote) {
-      toast('Enter a rejection reason before rejecting this payment claim.', 'error');
-      return;
-    }
     const methodLabel =
       PAYMENT_METHOD_LABELS[claim.paymentMethod] ?? claim.paymentMethod;
 
@@ -400,7 +324,7 @@ export function PaymentsView() {
                 ? 'APPROVED_PAYMENT_CLAIM'
                 : 'REJECTED_PAYMENT_CLAIM',
             target: `Claim ${claim.id.slice(0, 8)} (${methodLabel}: ${claim.paymentNumber})`,
-            details: `${decision} claim of ${formatMoney(claim.amount)}${claim.transactionRef ? ` [Ref: ${claim.transactionRef}]` : ''}${trimmedNote ? `” Note: ${trimmedNote}` : ''}`,
+            details: `${decision} claim of ${formatMoney(claim.amount)}${claim.transactionRef ? ` [Ref: ${claim.transactionRef}]` : ''}${trimmedNote ? ` — Note: ${trimmedNote}` : ''}`,
           });
           toast(
             decision === 'APPROVED'
@@ -553,22 +477,6 @@ export function PaymentsView() {
     toast(`Payout recorded for ${payment.externalPaymentId}`, 'success');
   };
 
-  const handleRemoveStaff = (
-    staffId: string,
-    staffName: string,
-    roleLabel: string,
-  ) => {
-    setRemovedStaffIds((prev) => ({ ...prev, [staffId]: true }));
-    logAction.mutate({
-      actorId,
-      actorName,
-      actorRole,
-      action: 'REMOVED_STAFF_FROM_PAYROLL',
-      target: `${staffName} (${roleLabel})`,
-      details: `Removed ${staffName} from staff payroll list`,
-    });
-    toast(`Removed ${staffName} from payroll`, 'success');
-  };
   const handlePayStaff = (
     staffId: string,
     staffName: string,
@@ -590,7 +498,7 @@ export function PaymentsView() {
   };
 
   return (
-    <RoleGuard requiredPermission="manage:finance">
+    <RoleGuard requiredPermission="payments.view">
       <PageHeader
         title="Payments & Finance"
         description="Manage booking fees, manual pay code & mobile money claims, technician payouts, and staff payroll."
@@ -687,21 +595,7 @@ export function PaymentsView() {
           )}
         >
           <Users className="h-4 w-4" />
-          Staff Payroll ({staffItems.length})
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setActiveTab('booking-checkout')}
-          className={cn(
-            'inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition-colors',
-            activeTab === 'booking-checkout'
-              ? 'bg-amber-400 text-slate-950 shadow-sm'
-              : 'bg-slate-100 text-slate-700 hover:bg-slate-200',
-          )}
-        >
-          <CreditCard className="h-4 w-4" />
-          Booking Checkout
+          Staff Payroll ({staffData?.items.length ?? 0})
         </button>
       </div>
 
@@ -770,7 +664,7 @@ export function PaymentsView() {
               />
             ) : (
               <>
-                <Table>
+                <Table stickyFirstColumn>
                   <thead>
                     <tr>
                       <Th>Date</Th>
@@ -869,7 +763,7 @@ export function PaymentsView() {
                                   +7d
                                 </Button>
                               ) : (
-                                <span className="text-xs text-slate-400"></span>
+                                <span className="text-xs text-slate-400">—</span>
                               )}
                             </div>
                           </Td>
@@ -963,7 +857,7 @@ export function PaymentsView() {
                               `Customer ${claim.customerId.slice(0, 8)}`}
                           </p>
                           <p className="text-xs text-slate-500">
-                            {methodLabel} {claim.paymentNumber}
+                            {methodLabel} • {claim.paymentNumber}
                             {claim.transactionRef
                               ? ` (Ref: ${claim.transactionRef})`
                               : ''}
@@ -992,8 +886,7 @@ export function PaymentsView() {
                                   [claim.id]: e.target.value,
                                 }))
                               }
-                              aria-label={`Review note for payment claim ${claim.id}`}
-                              placeholder="Reason required to reject..."
+                              placeholder="Optional note..."
                               className="w-40 rounded-md border border-slate-200 px-2.5 py-1 text-xs text-slate-700 focus:border-amber-400 focus:outline-none"
                             />
                           ) : (
@@ -1297,7 +1190,7 @@ export function PaymentsView() {
             </p>
           </div>
 
-          {!isStaffLoading && staffItems.length === 0 ? (
+          {!isStaffLoading && (staffData?.items.length ?? 0) === 0 ? (
             <EmptyState
               icon={Users}
               title="No staff members found"
@@ -1307,7 +1200,6 @@ export function PaymentsView() {
             <Table>
               <thead>
                 <tr>
-                  <Th className="w-12">#</Th>
                   <Th>Staff Member</Th>
                   <Th>Role</Th>
                   <Th>Contact</Th>
@@ -1316,9 +1208,9 @@ export function PaymentsView() {
               </thead>
               <tbody>
                 {isStaffLoading ? (
-                  <TableSkeleton columns={5} />
+                  <TableSkeleton columns={4} />
                 ) : (
-                  staffItems.map((member, index) => {
+                  (staffData?.items ?? []).map((member) => {
                     const staffRecord = member as {
                       id: string;
                       fullName?: string;
@@ -1342,12 +1234,11 @@ export function PaymentsView() {
                       staffRecord.phoneNumber ||
                       staffRecord.phone ||
                       staffRecord.email ||
-                      '';
+                      '—';
                     const paidAt = paidStaffIds[staffRecord.id];
 
                     return (
                       <Tr key={staffRecord.id}>
-                        <Td className="font-medium text-slate-500">{index + 1}</Td>
                         <Td>
                           <div className="flex items-center gap-2.5">
                             <Avatar name={displayName} size="sm" />
@@ -1361,42 +1252,25 @@ export function PaymentsView() {
                         </Td>
                         <Td className="text-xs text-slate-600">{contact}</Td>
                         <Td className="whitespace-nowrap text-right">
-                          <div className="inline-flex items-center justify-end gap-2">
-                            {paidAt ? (
-                              <Badge tone="success">
-                                Paid {formatDate(paidAt)}
-                              </Badge>
-                            ) : (
-                              <Button
-                                size="sm"
-                                onClick={() =>
-                                  handlePayStaff(
-                                    staffRecord.id,
-                                    displayName,
-                                    roleLabel,
-                                  )
-                                }
-                              >
-                                <Banknote className="mr-1 h-3.5 w-3.5" />
-                                Record Salary
-                              </Button>
-                            )}
+                          {paidAt ? (
+                            <Badge tone="success">
+                              Paid {formatDate(paidAt)}
+                            </Badge>
+                          ) : (
                             <Button
-                              type="button"
                               size="sm"
-                              variant="secondary"
                               onClick={() =>
-                                handleRemoveStaff(
+                                handlePayStaff(
                                   staffRecord.id,
                                   displayName,
                                   roleLabel,
                                 )
                               }
                             >
-                              <Trash2 className="mr-1 h-3.5 w-3.5" />
-                              Remove
+                              <Banknote className="mr-1 h-3.5 w-3.5" />
+                              Record Salary
                             </Button>
-                          </div>
+                          )}
                         </Td>
                       </Tr>
                     );
@@ -1407,64 +1281,6 @@ export function PaymentsView() {
           )}
         </Card>
       )}
-      {activeTab === 'booking-checkout' && (
-        <Card className="p-5">
-          <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h2 className="text-base font-semibold text-slate-900">Booking Checkout Modes</h2>
-              <p className="text-xs text-slate-500">
-                Set whether each payment mode is Active or Inactive for customer booking checkout
-              </p>
-            </div>
-            <span className="text-xs font-medium text-slate-500">
-              {paymentMethods.filter((m) => m.active).length} of {paymentMethods.length} active
-            </span>
-          </div>
-
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {paymentMethods.map((method) => (
-              <div
-                key={method.id}
-                className={cn(
-                  'flex items-center justify-between gap-3 rounded-xl border p-3.5 transition-colors',
-                  method.active
-                    ? 'border-slate-200 bg-white'
-                    : 'border-slate-200/80 bg-slate-50/80',
-                )}
-              >
-                <div className="min-w-0">
-                  <div className="flex items-center gap-2">
-                    <span
-                      className={cn(
-                        'truncate text-sm font-semibold',
-                        method.active ? 'text-slate-900' : 'text-slate-500',
-                      )}
-                    >
-                      {method.label}
-                    </span>
-                    <Badge tone={method.active ? 'success' : 'warning'}>
-                      {method.active ? 'Active' : 'Inactive'}
-                    </Badge>
-                  </div>
-                  <p className="mt-0.5 truncate text-xs text-slate-500">
-                    {method.description}
-                  </p>
-                </div>
-
-                <Button
-                  type="button"
-                  size="sm"
-                  variant={method.active ? 'secondary' : 'primary'}
-                  onClick={() => togglePaymentMethod(method.id)}
-                >
-                  {method.active ? 'Deactivate' : 'Activate'}
-                </Button>
-              </div>
-            ))}
-          </div>
-        </Card>
-      )}
-          <BookingFeePaymentModal open={checkoutOpen} onClose={() => setCheckoutOpen(false)} serviceName="Service" onSuccess={() => { void refetch(); void refetchClaims(); }} />
     </RoleGuard>
   );
 }
