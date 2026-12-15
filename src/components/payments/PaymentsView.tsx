@@ -10,9 +10,11 @@ import {
   CheckCircle2,
   CreditCard,
   FileCheck2,
+  Info,
   Pencil,
   Plus,
   Send,
+  Settings2,
   Trash2,
   Users,
   Wallet,
@@ -26,6 +28,8 @@ import {
   Card,
   EmptyState,
   ErrorState,
+  Field,
+  Input,
   PageHeader,
   Pagination,
   SearchInput,
@@ -34,6 +38,7 @@ import {
   Table,
   TableSkeleton,
   Td,
+  Textarea,
   Th,
   Tr,
   useToast,
@@ -42,6 +47,7 @@ import {
 import { RoleGuard } from '@/components/auth/RoleGuard';
 import { useAuth } from '@/context/AuthContext';
 import {
+  useAdminPaymentProviders,
   useCreateCompletedPayment,
   useDeleteCompletedPayment,
   useExtendPayment,
@@ -50,15 +56,19 @@ import {
   usePaymentSummary,
   useReviewPaymentClaim,
   useUpdateCompletedPayment,
+  useUpdatePaymentProvider,
 } from '@/hooks/usePayments';
 import { useDebouncedSearch } from '@/hooks/useUrlFilters';
 import { useLogAdminAction, useUsers } from '@/hooks/useUsers';
 import type {
   BookingPayment,
   BookingPaymentStatus,
+  MobilePaymentProvider,
   PaymentClaim,
   PaymentClaimStatus,
+  PaymentProviderStatus,
   PaymentQuery,
+  UpdatePaymentProviderInput,
 } from '@/lib/api/endpoints/payments';
 import { formatMoney } from '@/lib/jobs';
 import { cn, formatDate } from '@/lib/utils';
@@ -70,9 +80,17 @@ type FinanceTab =
   | 'booking-fees'
   | 'payment-claims'
   | 'technician-payouts'
-  | 'staff-payroll';
+  | 'staff-payroll'
+  | 'providers';
 type StatusFilter = 'all' | BookingPaymentStatus;
 type ClaimFilter = 'ALL' | PaymentClaimStatus;
+
+type ProviderDraft = {
+  isEnabled: boolean;
+  apiEnabled: boolean;
+  paymentCode: string;
+  instructions: string;
+};
 
 interface EditCompletedState {
   externalPaymentId: string;
@@ -97,6 +115,11 @@ const CLAIM_STATUS_LABELS: Record<PaymentClaimStatus, string> = {
 const PAYMENT_METHOD_LABELS: Record<string, string> = {
   PAY_CODE: 'Pay Code',
   MOBILE_MONEY: 'Mobile Money',
+  MTN: 'MTN MoMo',
+  AIRTEL: 'Airtel Money',
+};
+
+const PROVIDER_LABELS: Record<MobilePaymentProvider, string> = {
   MTN: 'MTN MoMo',
   AIRTEL: 'Airtel Money',
 };
@@ -146,7 +169,7 @@ function getAssignedTechnicianName(payment: BookingPayment): string {
 export function PaymentsView() {
   const router = useRouter();
   const toast = useToast();
-  const { user } = useAuth();
+  const { user, hasPermission } = useAuth();
   const logAction = useLogAdminAction();
 
   const actorId = user?.id ?? 'unknown';
@@ -156,6 +179,30 @@ export function PaymentsView() {
     'ACCOUNTANT') as UserRole;
 
   const [activeTab, setActiveTab] = useState<FinanceTab>('booking-fees');
+
+  const canConfigureProviders = hasPermission('payments.configure');
+  const providersQuery = useAdminPaymentProviders(
+    canConfigureProviders && activeTab === 'providers',
+  );
+  const updateProvider = useUpdatePaymentProvider();
+  const [providerDrafts, setProviderDrafts] = useState<Record<string, ProviderDraft>>({});
+
+  useEffect(() => {
+    if (!providersQuery.data) return;
+    setProviderDrafts((current) => {
+      const next = { ...current };
+      for (const provider of providersQuery.data) {
+        next[provider.provider] = {
+          isEnabled: provider.isEnabled,
+          apiEnabled: provider.apiEnabled,
+          paymentCode: provider.paymentCode ?? '',
+          instructions: provider.instructions ?? '',
+        };
+      }
+      return next;
+    });
+  }, [providersQuery.data]);
+
   const [searchTerm, setSearchTerm] = useState('');
   const [status, setStatus] = useState<StatusFilter>('all');
   const [page, setPage] = useState(1);
@@ -497,6 +544,51 @@ export function PaymentsView() {
     toast(`Salary payment recorded for ${staffName}`, 'success');
   };
 
+  function updateProviderDraft(
+    provider: MobilePaymentProvider,
+    changes: Partial<ProviderDraft>,
+  ) {
+    setProviderDrafts((current) => ({
+      ...current,
+      [provider]: {
+        isEnabled: current[provider]?.isEnabled ?? false,
+        apiEnabled: current[provider]?.apiEnabled ?? false,
+        paymentCode: current[provider]?.paymentCode ?? '',
+        instructions: current[provider]?.instructions ?? '',
+        ...changes,
+      },
+    }));
+  }
+
+  async function saveProvider(provider: PaymentProviderStatus) {
+    const draft = providerDrafts[provider.provider];
+    if (!draft) return;
+    const usesApi = draft.apiEnabled && provider.apiAvailable;
+    if (draft.isEnabled && !usesApi && !draft.paymentCode.trim()) {
+      toast(
+        'Add a manual payment code before enabling this provider in manual mode.',
+        'error',
+      );
+      return;
+    }
+    const body: UpdatePaymentProviderInput = {
+      isEnabled: draft.isEnabled,
+      paymentCode: draft.paymentCode.trim() || null,
+      instructions: draft.instructions.trim() || null,
+    };
+    // The backend rejects enabling API mode outside development/test.
+    if (provider.apiAvailable) body.apiEnabled = draft.apiEnabled;
+    try {
+      await updateProvider.mutateAsync({ provider: provider.provider, ...body });
+      toast(`${PROVIDER_LABELS[provider.provider]} settings saved.`);
+    } catch (cause) {
+      toast(
+        cause instanceof Error ? cause.message : 'Could not save provider settings.',
+        'error',
+      );
+    }
+  }
+
   return (
     <RoleGuard requiredPermission="payments.view">
       <PageHeader
@@ -597,6 +689,22 @@ export function PaymentsView() {
           <Users className="h-4 w-4" />
           Staff Payroll ({staffData?.items.length ?? 0})
         </button>
+
+        {canConfigureProviders && (
+          <button
+            type="button"
+            onClick={() => setActiveTab('providers')}
+            className={cn(
+              'inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition-colors',
+              activeTab === 'providers'
+                ? 'bg-amber-400 text-slate-950 shadow-sm'
+                : 'bg-slate-100 text-slate-700 hover:bg-slate-200',
+            )}
+          >
+            <Settings2 className="h-4 w-4" />
+            Providers
+          </button>
+        )}
       </div>
 
       {activeTab === 'booking-fees' && (
@@ -1278,6 +1386,175 @@ export function PaymentsView() {
                 )}
               </tbody>
             </Table>
+          )}
+        </Card>
+      )}
+
+      {canConfigureProviders && activeTab === 'providers' && (
+        <Card className="overflow-hidden">
+          <div className="border-b border-slate-100 p-4">
+            <p className="text-sm text-slate-600">
+              Configure MTN MoMo and Airtel Money independently. Automatic API
+              payment is offered only when the backend reports the API as
+              available; “Pay with Code” claims remain available in both modes.
+              API execution is simulated in development/test only.
+            </p>
+          </div>
+
+          {providersQuery.isError ? (
+            <div className="p-4">
+              <ErrorState
+                message={providersQuery.error.message}
+                onRetry={() => void providersQuery.refetch()}
+              />
+            </div>
+          ) : providersQuery.isPending ? (
+            <div className="space-y-3 p-4">
+              <div className="h-24 animate-pulse rounded-lg bg-slate-100" />
+              <div className="h-24 animate-pulse rounded-lg bg-slate-100" />
+            </div>
+          ) : (
+            <div className="divide-y divide-slate-100">
+              {(providersQuery.data ?? []).map((provider) => {
+                const draft = providerDrafts[provider.provider] ?? {
+                  isEnabled: provider.isEnabled,
+                  apiEnabled: provider.apiEnabled,
+                  paymentCode: provider.paymentCode ?? '',
+                  instructions: provider.instructions ?? '',
+                };
+                return (
+                  <section key={provider.provider} className="space-y-4 p-5">
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                      <div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <h3 className="text-sm font-semibold text-slate-900">
+                            {PROVIDER_LABELS[provider.provider]}
+                          </h3>
+                          <Badge tone={provider.isEnabled ? 'success' : 'warning'}>
+                            {provider.isEnabled ? 'Enabled' : 'Disabled'}
+                          </Badge>
+                          <Badge
+                            tone={provider.mode === 'API' ? 'success' : 'warning'}
+                            icon={
+                              provider.mode === 'API' ? (
+                                <CheckCircle2 className="h-3 w-3" />
+                              ) : (
+                                <Info className="h-3 w-3" />
+                              )
+                            }
+                          >
+                            {provider.mode === 'API' ? 'API mode' : 'Manual mode'}
+                          </Badge>
+                        </div>
+                        <p className="mt-1 text-xs text-slate-500">
+                          API available: {provider.apiAvailable ? 'Yes' : 'No'}
+                          {' · '}Execution: {provider.executionMode.toLowerCase()}
+                          {provider.updatedAt
+                            ? ` · Updated ${formatDate(provider.updatedAt)}`
+                            : ''}
+                        </p>
+                      </div>
+
+                      <div className="flex flex-wrap gap-4">
+                        <label className="inline-flex items-center gap-2 text-sm font-medium text-slate-700">
+                          <input
+                            type="checkbox"
+                            className="h-4 w-4 accent-amber-400"
+                            checked={draft.isEnabled}
+                            onChange={(event) =>
+                              updateProviderDraft(provider.provider, {
+                                isEnabled: event.target.checked,
+                              })
+                            }
+                          />
+                          Enabled
+                        </label>
+                        <label
+                          className={cn(
+                            'inline-flex items-center gap-2 text-sm font-medium',
+                            provider.apiAvailable
+                              ? 'text-slate-700'
+                              : 'cursor-not-allowed text-slate-400',
+                          )}
+                        >
+                          <input
+                            type="checkbox"
+                            className="h-4 w-4 accent-amber-400"
+                            checked={draft.apiEnabled}
+                            disabled={!provider.apiAvailable}
+                            onChange={(event) =>
+                              updateProviderDraft(provider.provider, {
+                                apiEnabled: event.target.checked,
+                              })
+                            }
+                          />
+                          Use API
+                        </label>
+                      </div>
+                    </div>
+
+                    {!provider.apiAvailable && (
+                      <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">
+                        Automatic API payment is unavailable in this environment.
+                        Customers will use manual Pay with Code, and API settings
+                        stay locked until the backend reports an available API.
+                      </p>
+                    )}
+
+                    <div className="grid gap-4 sm:grid-cols-2">
+                      <Field
+                        label="Manual payment code / merchant code"
+                        htmlFor={`provider-code-${provider.provider}`}
+                        hint="Shown to customers for Pay with Code."
+                      >
+                        <Input
+                          id={`provider-code-${provider.provider}`}
+                          value={draft.paymentCode}
+                          maxLength={120}
+                          onChange={(event) =>
+                            updateProviderDraft(provider.provider, {
+                              paymentCode: event.target.value,
+                            })
+                          }
+                          placeholder={
+                            provider.provider === 'MTN'
+                              ? 'e.g. MTN MoMo pay code'
+                              : 'e.g. Airtel merchant code'
+                          }
+                        />
+                      </Field>
+                      <Field
+                        label="Payment instructions"
+                        htmlFor={`provider-instructions-${provider.provider}`}
+                        hint="Shown in checkout for manual payments."
+                      >
+                        <Textarea
+                          id={`provider-instructions-${provider.provider}`}
+                          value={draft.instructions}
+                          maxLength={1000}
+                          onChange={(event) =>
+                            updateProviderDraft(provider.provider, {
+                              instructions: event.target.value,
+                            })
+                          }
+                        />
+                      </Field>
+                    </div>
+
+                    <div>
+                      <Button
+                        type="button"
+                        loading={updateProvider.isPending}
+                        disabled={providersQuery.isFetching}
+                        onClick={() => void saveProvider(provider)}
+                      >
+                        Save {PROVIDER_LABELS[provider.provider]}
+                      </Button>
+                    </div>
+                  </section>
+                );
+              })}
+            </div>
           )}
         </Card>
       )}

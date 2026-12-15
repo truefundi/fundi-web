@@ -160,6 +160,19 @@ export const paymentsApi = {
     );
   },
 
+  listProviders(): Promise<PaymentProviderStatus[]> {
+    return unwrap(api.get<PaymentProviderStatus[]>('/admin/payment-providers'));
+  },
+
+  updateProvider(
+    provider: MobilePaymentProvider,
+    body: UpdatePaymentProviderInput,
+  ): Promise<PaymentProviderStatus> {
+    return unwrap(
+      api.patch<PaymentProviderStatus>(`/admin/payment-providers/${provider}`, body),
+    );
+  },
+
   summary(
     filters: PaymentFilters = {},
     signal?: AbortSignal,
@@ -275,11 +288,21 @@ export interface PaymentQuote {
 
 export interface PaymentProviderStatus {
   provider: MobilePaymentProvider;
+  isEnabled: boolean;
   apiEnabled: boolean;
   mode: PaymentMode;
   apiAvailable: boolean;
   executionMode: 'SIMULATED' | 'UNAVAILABLE' | string;
+  paymentCode: string | null;
+  instructions: string | null;
   updatedAt: string | null;
+}
+
+export interface UpdatePaymentProviderInput {
+  isEnabled?: boolean;
+  apiEnabled?: boolean;
+  paymentCode?: string | null;
+  instructions?: string | null;
 }
 
 export interface CheckoutPaymentMethod {
