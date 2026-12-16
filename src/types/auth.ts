@@ -7,6 +7,7 @@ export interface AdminUser {
   fullName: string;
   email: string;
   role: UserRole;
+  phoneNumber?: string;
   /** Present when the account is a staff member. */
   staffRole?: StaffAuthRole | UserRole;
 }
