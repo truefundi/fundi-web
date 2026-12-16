@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useId, useState } from 'react';
-import { AlertTriangle, ShieldCheck } from 'lucide-react';
+import { AlertTriangle, Eye, EyeOff, RefreshCw, ShieldCheck } from 'lucide-react';
 import {
   Button,
   Field,
@@ -18,11 +18,14 @@ import {
   type StaffSummary,
 } from '@/types/staff';
 
+const DEFAULT_STAFF_PASSWORD = 'FundiStaff@2026';
+
 type StaffFormValues = {
   name: string;
   email: string;
   phone: string;
   role: StaffRole | '';
+  password: string;
 };
 
 const createEmptyForm = (staff?: StaffSummary | null): StaffFormValues => ({
@@ -30,11 +33,12 @@ const createEmptyForm = (staff?: StaffSummary | null): StaffFormValues => ({
   email: staff?.email ?? '',
   phone: staff?.phoneNumber ?? '',
   role: staff?.role ?? '',
+  password: DEFAULT_STAFF_PASSWORD,
 });
 
 type Errors = Partial<Record<keyof StaffFormValues, string>>;
 
-function validate(input: StaffFormValues): Errors {
+function validate(input: StaffFormValues, isEditing: boolean): Errors {
   const errors: Errors = {};
 
   if (!input.name.trim()) {
@@ -49,6 +53,9 @@ function validate(input: StaffFormValues): Errors {
   if (!input.role) {
     errors.role = 'Select a staff role.';
   }
+  if (!isEditing && input.password.trim().length < 6) {
+    errors.password = 'Default password must be at least 6 characters.';
+  }
 
   return errors;
 }
@@ -56,6 +63,7 @@ function validate(input: StaffFormValues): Errors {
 type CreatedAccountSummary = {
   name: string;
   email: string;
+  password: string;
   role: StaffRole;
   defaultsApplied: boolean;
 };
@@ -80,6 +88,7 @@ export function UserFormDialog({
     createEmptyForm(staff),
   );
   const [touched, setTouched] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
   const [createdAccount, setCreatedAccount] =
     useState<CreatedAccountSummary | null>(null);
 
@@ -87,6 +96,7 @@ export function UserFormDialog({
     if (!open) return;
     setInput(createEmptyForm(staff));
     setTouched(false);
+    setShowPassword(false);
     setCreatedAccount(null);
   }, [open, staff]);
 
@@ -104,7 +114,7 @@ export function UserFormDialog({
 
   const save = async () => {
     setTouched(true);
-    const validationErrors = validate(input);
+    const validationErrors = validate(input, isEditing);
 
     if (Object.keys(validationErrors).length > 0 || !input.role) {
       return;
@@ -114,6 +124,7 @@ export function UserFormDialog({
     const email = input.email.trim();
     const phone = input.phone.trim();
     const role = input.role;
+    const password = input.password.trim();
 
     try {
       if (isEditing && staff) {
@@ -143,12 +154,14 @@ export function UserFormDialog({
         email,
         phone,
         role,
+        password,
       });
 
       toast(`${name} added to staff`, 'success');
       setCreatedAccount({
         name,
         email,
+        password,
         role,
         defaultsApplied: result.defaultsApplied,
       });
@@ -163,7 +176,7 @@ export function UserFormDialog({
     }
   };
 
-  const errors = touched ? validate(input) : {};
+  const errors = touched ? validate(input, isEditing) : {};
 
   if (createdAccount) {
     return (
@@ -171,7 +184,7 @@ export function UserFormDialog({
         open={open}
         onClose={onClose}
         title="Staff account created"
-        description="The account is ready. The staff member sets their password through the password-reset SMS flow and enrolls an authenticator app on first sign-in."
+        description="Share these initial sign-in details with the staff member. They can update their password after signing in."
         footer={<Button onClick={onClose}>Done</Button>}
       >
         <div className="space-y-3 rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm">
@@ -190,6 +203,14 @@ export function UserFormDialog({
             </span>
             <span className="font-mono text-slate-900">
               {createdAccount.email}
+            </span>
+          </div>
+          <div>
+            <span className="block text-xs font-medium text-slate-500">
+              Default password
+            </span>
+            <span className="font-mono font-semibold text-slate-900">
+              {createdAccount.password}
             </span>
           </div>
 
@@ -213,8 +234,7 @@ export function UserFormDialog({
           )}
 
           <p className="pt-1 text-xs text-slate-500">
-            Share the email address with the staff member. They can request a
-            password reset from the sign-in screen.
+            Staff members can change their password after signing in.
           </p>
         </div>
       </Modal>
@@ -313,6 +333,51 @@ export function UserFormDialog({
             ))}
           </Select>
         </Field>
+
+        {!isEditing && (
+          <Field
+            label="Default Password"
+            htmlFor={`${id}-password`}
+            error={errors.password}
+            hint="Staff can sign in with this password and update it later."
+          >
+            <div className="flex items-center gap-2">
+              <div className="relative flex-1">
+                <Input
+                  id={`${id}-password`}
+                  type={showPassword ? 'text' : 'password'}
+                  value={input.password}
+                  onChange={(e) => set('password', e.target.value)}
+                  placeholder="Default password"
+                  invalid={Boolean(errors.password)}
+                  className="pr-10"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  className="absolute inset-y-0 right-0 flex items-center pr-3 text-slate-400 hover:text-slate-600"
+                >
+                  {showPassword ? (
+                    <EyeOff className="h-4 w-4" />
+                  ) : (
+                    <Eye className="h-4 w-4" />
+                  )}
+                </button>
+              </div>
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                onClick={() => set('password', DEFAULT_STAFF_PASSWORD)}
+                title="Reset to default password"
+              >
+                <RefreshCw className="mr-1.5 h-3.5 w-3.5" />
+                Default
+              </Button>
+            </div>
+          </Field>
+        )}
       </form>
     </Modal>
   );
