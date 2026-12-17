@@ -1,4 +1,4 @@
-'use client';
+﻿'use client';
 
 import {
   useEffect,
@@ -12,16 +12,15 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { Command, Search } from 'lucide-react';
 import { navigation, type NavItem } from '@/config/navigation';
+import { useAuth } from '@/context/AuthContext';
 import { cn } from '@/lib/utils';
 
-const destinations = navigation.flatMap((section) =>
-  section.items.map((item) => ({ ...item, section: section.title ?? 'Overview' })),
-);
 const initialSuggestions = ['/admin', '/admin/jobs', '/admin/users', '/admin/customers', '/admin/technicians'];
 
 export function AdminQuickJump() {
   const pathname = usePathname();
   const router = useRouter();
+  const { hasPermission } = useAuth();
   const containerRef = useRef<HTMLDivElement>(null);
   const desktopInputRef = useRef<HTMLInputElement>(null);
   const mobileInputRef = useRef<HTMLInputElement>(null);
@@ -29,6 +28,16 @@ export function AdminQuickJump() {
   const [open, setOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(0);
   const [isMac, setIsMac] = useState(false);
+
+  const destinations = useMemo(
+    () =>
+      navigation.flatMap((section) =>
+        section.items
+          .filter((item) => !item.permission || hasPermission(item.permission))
+          .map((item) => ({ ...item, section: section.title ?? 'Overview' })),
+      ),
+    [hasPermission],
+  );
 
   const currentPage = destinations
     .filter((item) =>
@@ -49,7 +58,7 @@ export function AdminQuickJump() {
           .map((href) => destinations.find((item) => item.href === href))
           .filter((item): item is NavItem & { section: string } => Boolean(item));
     return matches.slice(0, 6);
-  }, [query]);
+  }, [query, destinations]);
 
   useEffect(() => {
     setIsMac(/Mac|iPhone|iPad|iPod/i.test(navigator.platform));
@@ -174,7 +183,7 @@ export function AdminQuickJump() {
               <p className="px-3 py-4 text-center text-sm text-slate-500">No matching admin pages</p>
             )}
             <p className="mt-1 border-t border-slate-100 px-3 pt-2 text-[10px] text-slate-400">
-              Navigate with ↑ ↓ and press Enter
+              Navigate with arrows and press Enter
             </p>
           </div>
         )}

@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Bell, BriefcaseBusiness, CheckCheck, MessageSquareText } from 'lucide-react';
 import { useToast } from '@/components/ui';
+import { useAuth } from '@/context/AuthContext';
 import {
   useAdminNotifications,
   useAdminUnreadNotificationCount,
@@ -63,8 +64,10 @@ export function NotificationCenter() {
   const [open, setOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
   const seenIdsRef = useRef<Set<string> | null>(null);
-  const notificationsQuery = useAdminNotifications();
-  const unreadCountQuery = useAdminUnreadNotificationCount();
+  const { user } = useAuth();
+  const isAuthenticated = Boolean(user);
+  const notificationsQuery = useAdminNotifications({ enabled: isAuthenticated });
+  const unreadCountQuery = useAdminUnreadNotificationCount({ enabled: isAuthenticated });
   const markRead = useMarkAdminNotificationRead();
   const markAllRead = useMarkAllAdminNotificationsRead();
   const items = notificationsQuery.data?.items ?? EMPTY_NOTIFICATIONS;
@@ -198,7 +201,7 @@ export function NotificationCenter() {
           ) : notificationsQuery.isError ? (
             <div className="px-4 py-6 text-center">
               <p className="text-sm text-red-700">
-                {notificationsQuery.error.message}
+                {notificationsQuery.error instanceof Error ? notificationsQuery.error.message : 'Failed to load notifications.'}
               </p>
               <button
                 type="button"

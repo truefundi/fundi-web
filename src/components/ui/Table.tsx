@@ -1,20 +1,48 @@
-import React from 'react';
+﻿import React from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Button } from './Button';
 
-export function Table({ children }: { children: React.ReactNode }) {
+export function Table({
+  children,
+  minWidth = 720,
+  stickyFirstColumn = false,
+}: {
+  children: React.ReactNode;
+  /** Minimum table width in pixels. Use a larger value for dense matrices. */
+  minWidth?: number;
+  /** Keep the first column visible while scrolling horizontally. */
+  stickyFirstColumn?: boolean;
+}) {
   return (
     <div className="overflow-x-auto">
-      <table className="w-full min-w-[720px] border-collapse text-left text-sm">{children}</table>
+      <table
+        className={cn(
+          'w-full border-separate border-spacing-0 text-left text-sm',
+          stickyFirstColumn &&
+            '[&_td:first-child]:sticky [&_td:first-child]:left-0 [&_td:first-child]:z-10 [&_td:first-child]:bg-white [&_th:first-child]:sticky [&_th:first-child]:left-0 [&_th:first-child]:z-20 [&_th:first-child]:bg-slate-50 [&_tbody_tr:hover>td:first-child]:bg-slate-50 [&_tbody_tr:focus>td:first-child]:bg-slate-50 [&_tbody_tr:hover>td:first-child]:shadow-[2px_0_0_0_rgba(0,0,0,0.02)]',
+        )}
+        style={{ minWidth }}
+      >
+        {children}
+      </table>
     </div>
   );
 }
 
-export function Th({ children, className }: { children?: React.ReactNode; className?: string }) {
+export function Th({
+  children,
+  className,
+  colSpan,
+}: {
+  children?: React.ReactNode;
+  className?: string;
+  colSpan?: number;
+}) {
   return (
     <th
       scope="col"
+      colSpan={colSpan}
       className={cn(
         'border-b border-slate-200 bg-slate-50 px-4 py-3 text-xs font-semibold uppercase tracking-wider text-slate-500',
         className,
@@ -25,8 +53,23 @@ export function Th({ children, className }: { children?: React.ReactNode; classN
   );
 }
 
-export function Td({ children, className }: { children?: React.ReactNode; className?: string }) {
-  return <td className={cn('border-b border-slate-100 px-4 py-3 align-middle', className)}>{children}</td>;
+export function Td({
+  children,
+  className,
+  colSpan,
+}: {
+  children?: React.ReactNode;
+  className?: string;
+  colSpan?: number;
+}) {
+  return (
+    <td
+      colSpan={colSpan}
+      className={cn('border-b border-slate-100 px-4 py-3 align-middle', className)}
+    >
+      {children}
+    </td>
+  );
 }
 
 /** Row that navigates on click and via Enter/Space. */
@@ -102,7 +145,7 @@ export function Pagination({
   return (
     <nav className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 px-4 py-3" aria-label="Pagination">
       {page > pageCount || total === 0 ? <p className="text-xs text-slate-500">No records on this page.</p> : <p className="text-xs text-slate-500">
-        Showing <span className="font-semibold text-slate-900">{from}–{to}</span> of{' '}
+        Showing <span className="font-semibold text-slate-900">{from}-{to}</span> of{' '}
         <span className="font-semibold text-slate-900">{total}</span>
       </p>}
       <div className="flex items-center gap-2">

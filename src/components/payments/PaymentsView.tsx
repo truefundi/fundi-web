@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import {
   Banknote,
@@ -10,9 +10,11 @@ import {
   CheckCircle2,
   CreditCard,
   FileCheck2,
+  Info,
   Pencil,
   Plus,
   Send,
+  Settings2,
   Trash2,
   Users,
   Wallet,
@@ -26,6 +28,8 @@ import {
   Card,
   EmptyState,
   ErrorState,
+  Field,
+  Input,
   PageHeader,
   Pagination,
   SearchInput,
@@ -34,15 +38,16 @@ import {
   Table,
   TableSkeleton,
   Td,
+  Textarea,
   Th,
   Tr,
   useToast,
 } from '@/components/ui';
 
-import { BookingFeePaymentModal } from '@/components/payments/BookingFeePaymentModal';
 import { RoleGuard } from '@/components/auth/RoleGuard';
 import { useAuth } from '@/context/AuthContext';
 import {
+  useAdminPaymentProviders,
   useCreateCompletedPayment,
   useDeleteCompletedPayment,
   useExtendPayment,
@@ -51,15 +56,19 @@ import {
   usePaymentSummary,
   useReviewPaymentClaim,
   useUpdateCompletedPayment,
+  useUpdatePaymentProvider,
 } from '@/hooks/usePayments';
 import { useDebouncedSearch } from '@/hooks/useUrlFilters';
 import { useLogAdminAction, useUsers } from '@/hooks/useUsers';
 import type {
   BookingPayment,
   BookingPaymentStatus,
+  MobilePaymentProvider,
   PaymentClaim,
   PaymentClaimStatus,
+  PaymentProviderStatus,
   PaymentQuery,
+  UpdatePaymentProviderInput,
 } from '@/lib/api/endpoints/payments';
 import { formatMoney } from '@/lib/jobs';
 import { cn, formatDate } from '@/lib/utils';
@@ -72,9 +81,16 @@ type FinanceTab =
   | 'payment-claims'
   | 'technician-payouts'
   | 'staff-payroll'
-  | 'booking-checkout';
+  | 'providers';
 type StatusFilter = 'all' | BookingPaymentStatus;
 type ClaimFilter = 'ALL' | PaymentClaimStatus;
+
+type ProviderDraft = {
+  isEnabled: boolean;
+  apiEnabled: boolean;
+  paymentCode: string;
+  instructions: string;
+};
 
 interface EditCompletedState {
   externalPaymentId: string;
@@ -99,6 +115,11 @@ const CLAIM_STATUS_LABELS: Record<PaymentClaimStatus, string> = {
 const PAYMENT_METHOD_LABELS: Record<string, string> = {
   PAY_CODE: 'Pay Code',
   MOBILE_MONEY: 'Mobile Money',
+  MTN: 'MTN MoMo',
+  AIRTEL: 'Airtel Money',
+};
+
+const PROVIDER_LABELS: Record<MobilePaymentProvider, string> = {
   MTN: 'MTN MoMo',
   AIRTEL: 'Airtel Money',
 };
@@ -148,7 +169,7 @@ function getAssignedTechnicianName(payment: BookingPayment): string {
 export function PaymentsView() {
   const router = useRouter();
   const toast = useToast();
-  const { user } = useAuth();
+  const { user, hasPermission } = useAuth();
   const logAction = useLogAdminAction();
 
   const actorId = user?.id ?? 'unknown';
@@ -158,6 +179,30 @@ export function PaymentsView() {
     'ACCOUNTANT') as UserRole;
 
   const [activeTab, setActiveTab] = useState<FinanceTab>('booking-fees');
+
+  const canConfigureProviders = hasPermission('payments.configure');
+  const providersQuery = useAdminPaymentProviders(
+    canConfigureProviders && activeTab === 'providers',
+  );
+  const updateProvider = useUpdatePaymentProvider();
+  const [providerDrafts, setProviderDrafts] = useState<Record<string, ProviderDraft>>({});
+
+  useEffect(() => {
+    if (!providersQuery.data) return;
+    setProviderDrafts((current) => {
+      const next = { ...current };
+      for (const provider of providersQuery.data) {
+        next[provider.provider] = {
+          isEnabled: provider.isEnabled,
+          apiEnabled: provider.apiEnabled,
+          paymentCode: provider.paymentCode ?? '',
+          instructions: provider.instructions ?? '',
+        };
+      }
+      return next;
+    });
+  }, [providersQuery.data]);
+
   const [searchTerm, setSearchTerm] = useState('');
   const [status, setStatus] = useState<StatusFilter>('all');
   const [page, setPage] = useState(1);
@@ -168,44 +213,6 @@ export function PaymentsView() {
     setSearchTerm(value);
     setPage(1);
   });
-  const [checkoutOpen, setCheckoutOpen] = useState(false);
-  const [paymentMethods, setPaymentMethods] = useState<
-    Array<{
-      id: 'MTN_MOMO' | 'AIRTEL_MONEY' | 'CARD' | 'DIGITAL_BANKING';
-      label: string;
-      description: string;
-      active: boolean;
-    }>
-  >([
-    {
-      id: 'MTN_MOMO',
-      label: 'MTN Mobile Money',
-      description: 'Mobile money push & pay code',
-      active: true,
-    },
-    {
-      id: 'AIRTEL_MONEY',
-      label: 'Airtel Money',
-      description: 'Airtel wallet & pay code',
-      active: true,
-    },
-    {
-      id: 'DIGITAL_BANKING',
-      label: 'Digital Banking',
-      description: 'Bank transfer & digital banking',
-      active: true,
-    },
-  ]);
-
-  const togglePaymentMethod = (
-    id: 'MTN_MOMO' | 'AIRTEL_MONEY' | 'CARD' | 'DIGITAL_BANKING',
-  ) => {
-    setPaymentMethods((prev) =>
-      prev.map((method) =>
-        method.id === id ? { ...method, active: !method.active } : method,
-      ),
-    );
-  };
 
   const {
     data: paymentPage,
@@ -245,27 +252,6 @@ export function PaymentsView() {
     }
   }, [completed.data, completed.isFetching, completedPage]);
 
-  const seenPaymentIds = useRef<Set<string> | null>(null);
-
-  useEffect(() => {
-    if (isLoading || isError) return;
-
-    const paymentIds = new Set(payments.map((payment) => payment.id));
-    if (seenPaymentIds.current) {
-      for (const payment of payments) {
-        if (
-          !seenPaymentIds.current.has(payment.id) &&
-          ['VALID', 'RESUMED'].includes(payment.status)
-        ) {
-          toast(
-            `Payment confirmed for ${payment.customer.fullName} (${formatMoney(payment.amount)}).`,
-          );
-        }
-      }
-    }
-    seenPaymentIds.current = paymentIds;
-  }, [isError, isLoading, payments, toast]);
-
   const [claimFilter, setClaimFilter] = useState<ClaimFilter>('ALL');
   const {
     data: claims = [],
@@ -284,25 +270,14 @@ export function PaymentsView() {
   const updateCompletedPayment = useUpdateCompletedPayment();
   const deleteCompletedPayment = useDeleteCompletedPayment();
 
-  const { data: allStaffUsers, isLoading: isStaffLoading } = useUsers(
+  const { data: staffData, isLoading: isStaffLoading } = useUsers(
     {
+      role: 'ADMIN',
       page: 1,
-      pageSize: 100,
+      pageSize: 50,
     },
     activeTab === 'staff-payroll',
   );
-
-  const [removedStaffIds, setRemovedStaffIds] = useState<Record<string, boolean>>({});
-  const staffItems = useMemo(() => {
-    const allowedRoles = new Set(['ADMIN', 'SUPER_ADMIN', 'ACCOUNTANT']);
-    return (allStaffUsers?.items ?? []).filter((member) => {
-      const id = String((member as { id?: unknown }).id ?? '');
-      if (id && removedStaffIds[id]) return false;
-      const rec = member as { staffRole?: unknown; role?: unknown };
-      const roleVal = String(rec.staffRole ?? rec.role ?? '').toUpperCase();
-      return allowedRoles.has(roleVal);
-    });
-  }, [allStaffUsers?.items, removedStaffIds]);
 
   const [paidJobIds, setPaidJobIds] = useState<Record<string, boolean>>({});
   const [paidStaffIds, setPaidStaffIds] = useState<Record<string, string>>({});
@@ -396,7 +371,7 @@ export function PaymentsView() {
                 ? 'APPROVED_PAYMENT_CLAIM'
                 : 'REJECTED_PAYMENT_CLAIM',
             target: `Claim ${claim.id.slice(0, 8)} (${methodLabel}: ${claim.paymentNumber})`,
-            details: `${decision} claim of ${formatMoney(claim.amount)}${claim.transactionRef ? ` [Ref: ${claim.transactionRef}]` : ''}${trimmedNote ? `” Note: ${trimmedNote}` : ''}`,
+            details: `${decision} claim of ${formatMoney(claim.amount)}${claim.transactionRef ? ` [Ref: ${claim.transactionRef}]` : ''}${trimmedNote ? ` — Note: ${trimmedNote}` : ''}`,
           });
           toast(
             decision === 'APPROVED'
@@ -549,22 +524,6 @@ export function PaymentsView() {
     toast(`Payout recorded for ${payment.externalPaymentId}`, 'success');
   };
 
-  const handleRemoveStaff = (
-    staffId: string,
-    staffName: string,
-    roleLabel: string,
-  ) => {
-    setRemovedStaffIds((prev) => ({ ...prev, [staffId]: true }));
-    logAction.mutate({
-      actorId,
-      actorName,
-      actorRole,
-      action: 'REMOVED_STAFF_FROM_PAYROLL',
-      target: `${staffName} (${roleLabel})`,
-      details: `Removed ${staffName} from staff payroll list`,
-    });
-    toast(`Removed ${staffName} from payroll`, 'success');
-  };
   const handlePayStaff = (
     staffId: string,
     staffName: string,
@@ -585,8 +544,53 @@ export function PaymentsView() {
     toast(`Salary payment recorded for ${staffName}`, 'success');
   };
 
+  function updateProviderDraft(
+    provider: MobilePaymentProvider,
+    changes: Partial<ProviderDraft>,
+  ) {
+    setProviderDrafts((current) => ({
+      ...current,
+      [provider]: {
+        isEnabled: current[provider]?.isEnabled ?? false,
+        apiEnabled: current[provider]?.apiEnabled ?? false,
+        paymentCode: current[provider]?.paymentCode ?? '',
+        instructions: current[provider]?.instructions ?? '',
+        ...changes,
+      },
+    }));
+  }
+
+  async function saveProvider(provider: PaymentProviderStatus) {
+    const draft = providerDrafts[provider.provider];
+    if (!draft) return;
+    const usesApi = draft.apiEnabled && provider.apiAvailable;
+    if (draft.isEnabled && !usesApi && !draft.paymentCode.trim()) {
+      toast(
+        'Add a manual payment code before enabling this provider in manual mode.',
+        'error',
+      );
+      return;
+    }
+    const body: UpdatePaymentProviderInput = {
+      isEnabled: draft.isEnabled,
+      paymentCode: draft.paymentCode.trim() || null,
+      instructions: draft.instructions.trim() || null,
+    };
+    // The backend rejects enabling API mode outside development/test.
+    if (provider.apiAvailable) body.apiEnabled = draft.apiEnabled;
+    try {
+      await updateProvider.mutateAsync({ provider: provider.provider, ...body });
+      toast(`${PROVIDER_LABELS[provider.provider]} settings saved.`);
+    } catch (cause) {
+      toast(
+        cause instanceof Error ? cause.message : 'Could not save provider settings.',
+        'error',
+      );
+    }
+  }
+
   return (
-    <RoleGuard requiredPermission="manage:finance">
+    <RoleGuard requiredPermission="payments.view">
       <PageHeader
         title="Payments & Finance"
         description="Manage booking fees, manual pay code & mobile money claims, technician payouts, and staff payroll."
@@ -683,22 +687,24 @@ export function PaymentsView() {
           )}
         >
           <Users className="h-4 w-4" />
-          Staff Payroll ({staffItems.length})
+          Staff Payroll ({staffData?.items.length ?? 0})
         </button>
 
-        <button
-          type="button"
-          onClick={() => setActiveTab('booking-checkout')}
-          className={cn(
-            'inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition-colors',
-            activeTab === 'booking-checkout'
-              ? 'bg-amber-400 text-slate-950 shadow-sm'
-              : 'bg-slate-100 text-slate-700 hover:bg-slate-200',
-          )}
-        >
-          <CreditCard className="h-4 w-4" />
-          Booking Checkout
-        </button>
+        {canConfigureProviders && (
+          <button
+            type="button"
+            onClick={() => setActiveTab('providers')}
+            className={cn(
+              'inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition-colors',
+              activeTab === 'providers'
+                ? 'bg-amber-400 text-slate-950 shadow-sm'
+                : 'bg-slate-100 text-slate-700 hover:bg-slate-200',
+            )}
+          >
+            <Settings2 className="h-4 w-4" />
+            Providers
+          </button>
+        )}
       </div>
 
       {activeTab === 'booking-fees' && (
@@ -766,7 +772,7 @@ export function PaymentsView() {
               />
             ) : (
               <>
-                <Table>
+                <Table stickyFirstColumn>
                   <thead>
                     <tr>
                       <Th>Date</Th>
@@ -865,7 +871,7 @@ export function PaymentsView() {
                                   +7d
                                 </Button>
                               ) : (
-                                <span className="text-xs text-slate-400"></span>
+                                <span className="text-xs text-slate-400">—</span>
                               )}
                             </div>
                           </Td>
@@ -959,7 +965,7 @@ export function PaymentsView() {
                               `Customer ${claim.customerId.slice(0, 8)}`}
                           </p>
                           <p className="text-xs text-slate-500">
-                            {methodLabel} {claim.paymentNumber}
+                            {methodLabel} • {claim.paymentNumber}
                             {claim.transactionRef
                               ? ` (Ref: ${claim.transactionRef})`
                               : ''}
@@ -1292,7 +1298,7 @@ export function PaymentsView() {
             </p>
           </div>
 
-          {!isStaffLoading && staffItems.length === 0 ? (
+          {!isStaffLoading && (staffData?.items.length ?? 0) === 0 ? (
             <EmptyState
               icon={Users}
               title="No staff members found"
@@ -1302,7 +1308,6 @@ export function PaymentsView() {
             <Table>
               <thead>
                 <tr>
-                  <Th className="w-12">#</Th>
                   <Th>Staff Member</Th>
                   <Th>Role</Th>
                   <Th>Contact</Th>
@@ -1311,9 +1316,9 @@ export function PaymentsView() {
               </thead>
               <tbody>
                 {isStaffLoading ? (
-                  <TableSkeleton columns={5} />
+                  <TableSkeleton columns={4} />
                 ) : (
-                  staffItems.map((member, index) => {
+                  (staffData?.items ?? []).map((member) => {
                     const staffRecord = member as {
                       id: string;
                       fullName?: string;
@@ -1337,12 +1342,11 @@ export function PaymentsView() {
                       staffRecord.phoneNumber ||
                       staffRecord.phone ||
                       staffRecord.email ||
-                      '';
+                      '—';
                     const paidAt = paidStaffIds[staffRecord.id];
 
                     return (
                       <Tr key={staffRecord.id}>
-                        <Td className="font-medium text-slate-500">{index + 1}</Td>
                         <Td>
                           <div className="flex items-center gap-2.5">
                             <Avatar name={displayName} size="sm" />
@@ -1356,42 +1360,25 @@ export function PaymentsView() {
                         </Td>
                         <Td className="text-xs text-slate-600">{contact}</Td>
                         <Td className="whitespace-nowrap text-right">
-                          <div className="inline-flex items-center justify-end gap-2">
-                            {paidAt ? (
-                              <Badge tone="success">
-                                Paid {formatDate(paidAt)}
-                              </Badge>
-                            ) : (
-                              <Button
-                                size="sm"
-                                onClick={() =>
-                                  handlePayStaff(
-                                    staffRecord.id,
-                                    displayName,
-                                    roleLabel,
-                                  )
-                                }
-                              >
-                                <Banknote className="mr-1 h-3.5 w-3.5" />
-                                Record Salary
-                              </Button>
-                            )}
+                          {paidAt ? (
+                            <Badge tone="success">
+                              Paid {formatDate(paidAt)}
+                            </Badge>
+                          ) : (
                             <Button
-                              type="button"
                               size="sm"
-                              variant="secondary"
                               onClick={() =>
-                                handleRemoveStaff(
+                                handlePayStaff(
                                   staffRecord.id,
                                   displayName,
                                   roleLabel,
                                 )
                               }
                             >
-                              <Trash2 className="mr-1 h-3.5 w-3.5" />
-                              Remove
+                              <Banknote className="mr-1 h-3.5 w-3.5" />
+                              Record Salary
                             </Button>
-                          </div>
+                          )}
                         </Td>
                       </Tr>
                     );
@@ -1402,64 +1389,175 @@ export function PaymentsView() {
           )}
         </Card>
       )}
-      {activeTab === 'booking-checkout' && (
-        <Card className="p-5">
-          <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h2 className="text-base font-semibold text-slate-900">Booking Checkout Modes</h2>
-              <p className="text-xs text-slate-500">
-                Set whether each payment mode is Active or Inactive for customer booking checkout
-              </p>
+
+      {canConfigureProviders && activeTab === 'providers' && (
+        <Card className="overflow-hidden">
+          <div className="border-b border-slate-100 p-4">
+            <p className="text-sm text-slate-600">
+              Configure MTN MoMo and Airtel Money independently. Automatic API
+              payment is offered only when the backend reports the API as
+              available; “Pay with Code” claims remain available in both modes.
+              API execution is simulated in development/test only.
+            </p>
+          </div>
+
+          {providersQuery.isError ? (
+            <div className="p-4">
+              <ErrorState
+                message={providersQuery.error.message}
+                onRetry={() => void providersQuery.refetch()}
+              />
             </div>
-            <span className="text-xs font-medium text-slate-500">
-              {paymentMethods.filter((m) => m.active).length} of {paymentMethods.length} active
-            </span>
-          </div>
+          ) : providersQuery.isPending ? (
+            <div className="space-y-3 p-4">
+              <div className="h-24 animate-pulse rounded-lg bg-slate-100" />
+              <div className="h-24 animate-pulse rounded-lg bg-slate-100" />
+            </div>
+          ) : (
+            <div className="divide-y divide-slate-100">
+              {(providersQuery.data ?? []).map((provider) => {
+                const draft = providerDrafts[provider.provider] ?? {
+                  isEnabled: provider.isEnabled,
+                  apiEnabled: provider.apiEnabled,
+                  paymentCode: provider.paymentCode ?? '',
+                  instructions: provider.instructions ?? '',
+                };
+                return (
+                  <section key={provider.provider} className="space-y-4 p-5">
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                      <div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <h3 className="text-sm font-semibold text-slate-900">
+                            {PROVIDER_LABELS[provider.provider]}
+                          </h3>
+                          <Badge tone={provider.isEnabled ? 'success' : 'warning'}>
+                            {provider.isEnabled ? 'Enabled' : 'Disabled'}
+                          </Badge>
+                          <Badge
+                            tone={provider.mode === 'API' ? 'success' : 'warning'}
+                            icon={
+                              provider.mode === 'API' ? (
+                                <CheckCircle2 className="h-3 w-3" />
+                              ) : (
+                                <Info className="h-3 w-3" />
+                              )
+                            }
+                          >
+                            {provider.mode === 'API' ? 'API mode' : 'Manual mode'}
+                          </Badge>
+                        </div>
+                        <p className="mt-1 text-xs text-slate-500">
+                          API available: {provider.apiAvailable ? 'Yes' : 'No'}
+                          {' · '}Execution: {provider.executionMode.toLowerCase()}
+                          {provider.updatedAt
+                            ? ` · Updated ${formatDate(provider.updatedAt)}`
+                            : ''}
+                        </p>
+                      </div>
 
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {paymentMethods.map((method) => (
-              <div
-                key={method.id}
-                className={cn(
-                  'flex items-center justify-between gap-3 rounded-xl border p-3.5 transition-colors',
-                  method.active
-                    ? 'border-slate-200 bg-white'
-                    : 'border-slate-200/80 bg-slate-50/80',
-                )}
-              >
-                <div className="min-w-0">
-                  <div className="flex items-center gap-2">
-                    <span
-                      className={cn(
-                        'truncate text-sm font-semibold',
-                        method.active ? 'text-slate-900' : 'text-slate-500',
-                      )}
-                    >
-                      {method.label}
-                    </span>
-                    <Badge tone={method.active ? 'success' : 'warning'}>
-                      {method.active ? 'Active' : 'Inactive'}
-                    </Badge>
-                  </div>
-                  <p className="mt-0.5 truncate text-xs text-slate-500">
-                    {method.description}
-                  </p>
-                </div>
+                      <div className="flex flex-wrap gap-4">
+                        <label className="inline-flex items-center gap-2 text-sm font-medium text-slate-700">
+                          <input
+                            type="checkbox"
+                            className="h-4 w-4 accent-amber-400"
+                            checked={draft.isEnabled}
+                            onChange={(event) =>
+                              updateProviderDraft(provider.provider, {
+                                isEnabled: event.target.checked,
+                              })
+                            }
+                          />
+                          Enabled
+                        </label>
+                        <label
+                          className={cn(
+                            'inline-flex items-center gap-2 text-sm font-medium',
+                            provider.apiAvailable
+                              ? 'text-slate-700'
+                              : 'cursor-not-allowed text-slate-400',
+                          )}
+                        >
+                          <input
+                            type="checkbox"
+                            className="h-4 w-4 accent-amber-400"
+                            checked={draft.apiEnabled}
+                            disabled={!provider.apiAvailable}
+                            onChange={(event) =>
+                              updateProviderDraft(provider.provider, {
+                                apiEnabled: event.target.checked,
+                              })
+                            }
+                          />
+                          Use API
+                        </label>
+                      </div>
+                    </div>
 
-                <Button
-                  type="button"
-                  size="sm"
-                  variant={method.active ? 'secondary' : 'primary'}
-                  onClick={() => togglePaymentMethod(method.id)}
-                >
-                  {method.active ? 'Deactivate' : 'Activate'}
-                </Button>
-              </div>
-            ))}
-          </div>
+                    {!provider.apiAvailable && (
+                      <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">
+                        Automatic API payment is unavailable in this environment.
+                        Customers will use manual Pay with Code, and API settings
+                        stay locked until the backend reports an available API.
+                      </p>
+                    )}
+
+                    <div className="grid gap-4 sm:grid-cols-2">
+                      <Field
+                        label="Manual payment code / merchant code"
+                        htmlFor={`provider-code-${provider.provider}`}
+                        hint="Shown to customers for Pay with Code."
+                      >
+                        <Input
+                          id={`provider-code-${provider.provider}`}
+                          value={draft.paymentCode}
+                          maxLength={120}
+                          onChange={(event) =>
+                            updateProviderDraft(provider.provider, {
+                              paymentCode: event.target.value,
+                            })
+                          }
+                          placeholder={
+                            provider.provider === 'MTN'
+                              ? 'e.g. MTN MoMo pay code'
+                              : 'e.g. Airtel merchant code'
+                          }
+                        />
+                      </Field>
+                      <Field
+                        label="Payment instructions"
+                        htmlFor={`provider-instructions-${provider.provider}`}
+                        hint="Shown in checkout for manual payments."
+                      >
+                        <Textarea
+                          id={`provider-instructions-${provider.provider}`}
+                          value={draft.instructions}
+                          maxLength={1000}
+                          onChange={(event) =>
+                            updateProviderDraft(provider.provider, {
+                              instructions: event.target.value,
+                            })
+                          }
+                        />
+                      </Field>
+                    </div>
+
+                    <div>
+                      <Button
+                        type="button"
+                        loading={updateProvider.isPending}
+                        disabled={providersQuery.isFetching}
+                        onClick={() => void saveProvider(provider)}
+                      >
+                        Save {PROVIDER_LABELS[provider.provider]}
+                      </Button>
+                    </div>
+                  </section>
+                );
+              })}
+            </div>
+          )}
         </Card>
       )}
-          <BookingFeePaymentModal open={checkoutOpen} onClose={() => setCheckoutOpen(false)} serviceName="Service" onSuccess={() => { void refetch(); void refetchClaims(); }} />
     </RoleGuard>
   );
 }

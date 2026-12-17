@@ -1,8 +1,8 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Percent, User, Lock, Moon, Sun } from 'lucide-react';
-import { Button, Card, CardBody, CardHeader, Field, Input, PageHeader, Select, Textarea, useToast } from '@/components/ui';
+import { Percent, User, Lock, Moon, Sun, Plus, Trash2 } from 'lucide-react';
+import { Button, Card, CardBody, CardHeader, Field, Input, PageHeader, Textarea, useToast } from '@/components/ui';
 import {
   DEFAULT_COMMISSION_RATE_PERCENT,
   useCommissionSettings,
@@ -13,13 +13,25 @@ import { api, unwrap } from '@/lib/api/client';
 import { PasswordInput } from '@/components/auth/PasswordInput';
 import { useTheme } from '@/context/ThemeContext';
 
-type ManagedPaymentProvider = {
-  provider: 'MTN' | 'AIRTEL';
-  isEnabled: boolean;
-  apiEnabled: boolean;
-  mode: 'API' | 'MANUAL';
+type ManagedPaymentMethod = {
+  id: string;
+  code: string;
+  name: string;
   paymentCode: string | null;
   instructions: string | null;
+  isEnabled: boolean;
+  sortOrder: number;
+};
+
+type PaymentMethodDraft = Omit<ManagedPaymentMethod, 'id'>;
+
+const EMPTY_PAYMENT_METHOD: PaymentMethodDraft = {
+  code: '',
+  name: '',
+  paymentCode: '',
+  instructions: '',
+  isEnabled: true,
+  sortOrder: 0,
 };
 
 export function SettingsView() {
@@ -42,26 +54,27 @@ export function SettingsView() {
   const [confirmPassword, setConfirmPassword] = useState('');
   const [passwordError, setPasswordError] = useState('');
   const [passwordPending, setPasswordPending] = useState(false);
-  const [paymentProviders, setPaymentProviders] = useState<ManagedPaymentProvider[]>([]);
-  const [paymentProvidersLoading, setPaymentProvidersLoading] = useState(true);
-  const [paymentProvidersError, setPaymentProvidersError] = useState('');
-  const [paymentProviderPending, setPaymentProviderPending] = useState<string | null>(null);
+  const [paymentMethods, setPaymentMethods] = useState<ManagedPaymentMethod[]>([]);
+  const [paymentMethodsLoading, setPaymentMethodsLoading] = useState(true);
+  const [paymentMethodsError, setPaymentMethodsError] = useState('');
+  const [paymentMethodPending, setPaymentMethodPending] = useState<string | null>(null);
+  const [newPaymentMethod, setNewPaymentMethod] = useState<PaymentMethodDraft>(EMPTY_PAYMENT_METHOD);
 
   useEffect(() => {
     let active = true;
-    void unwrap(api.get<ManagedPaymentProvider[]>('/admin/payment-providers'))
-      .then((providers) => {
-        if (active) setPaymentProviders(providers);
+    void unwrap(api.get<ManagedPaymentMethod[]>('/admin/payment-methods'))
+      .then((methods) => {
+        if (active) setPaymentMethods(methods);
       })
       .catch((cause: unknown) => {
         if (active) {
-          setPaymentProvidersError(
+          setPaymentMethodsError(
             cause instanceof Error ? cause.message : 'Could not load payment methods.',
           );
         }
       })
       .finally(() => {
-        if (active) setPaymentProvidersLoading(false);
+        if (active) setPaymentMethodsLoading(false);
       });
     return () => {
       active = false;
@@ -155,37 +168,75 @@ export function SettingsView() {
     }
   }
 
-  function updatePaymentProvider(
-    provider: ManagedPaymentProvider['provider'],
-    changes: Partial<ManagedPaymentProvider>,
+  function updatePaymentMethod(
+    id: string,
+    changes: Partial<ManagedPaymentMethod>,
   ) {
-    setPaymentProviders((current) =>
+    setPaymentMethods((current) =>
       current.map((item) =>
-        item.provider === provider ? { ...item, ...changes } : item,
+        item.id === id ? { ...item, ...changes } : item,
       ),
     );
   }
 
-  async function savePaymentProvider(provider: ManagedPaymentProvider) {
-    setPaymentProviderPending(provider.provider);
+  async function savePaymentMethod(method: ManagedPaymentMethod) {
+    setPaymentMethodPending(method.id);
     try {
       const saved = await unwrap(
-        api.patch<ManagedPaymentProvider>(
-          `/admin/payment-providers/${provider.provider}`,
+        api.patch<ManagedPaymentMethod>(
+          `/admin/payment-methods/${method.id}`,
           {
-            isEnabled: provider.isEnabled,
-            apiEnabled: provider.apiEnabled,
-            paymentCode: provider.paymentCode?.trim() || null,
-            instructions: provider.instructions?.trim() || null,
+            name: method.name.trim(),
+            isEnabled: method.isEnabled,
+            sortOrder: method.sortOrder,
+            paymentCode: method.paymentCode?.trim() || null,
+            instructions: method.instructions?.trim() || null,
           },
         ),
       );
-      updatePaymentProvider(provider.provider, saved);
-      toast(`${provider.provider === 'MTN' ? 'MTN Mobile Money' : 'Airtel Money'} settings saved.`);
+      updatePaymentMethod(method.id, saved);
+      toast(`${saved.name} settings saved.`);
     } catch (cause) {
       toast(cause instanceof Error ? cause.message : 'Could not save payment method.', 'error');
     } finally {
-      setPaymentProviderPending(null);
+      setPaymentMethodPending(null);
+    }
+  }
+
+  async function addPaymentMethod(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setPaymentMethodPending('new');
+    try {
+      const created = await unwrap(
+        api.post<ManagedPaymentMethod>('/admin/payment-methods', {
+          ...newPaymentMethod,
+          code: newPaymentMethod.code.trim().toUpperCase(),
+          name: newPaymentMethod.name.trim(),
+          paymentCode: newPaymentMethod.paymentCode?.trim() || null,
+          instructions: newPaymentMethod.instructions?.trim() || null,
+        }),
+      );
+      setPaymentMethods((current) => [...current, created]);
+      setNewPaymentMethod(EMPTY_PAYMENT_METHOD);
+      toast(`${created.name} added.`);
+    } catch (cause) {
+      toast(cause instanceof Error ? cause.message : 'Could not add payment method.', 'error');
+    } finally {
+      setPaymentMethodPending(null);
+    }
+  }
+
+  async function removePaymentMethod(method: ManagedPaymentMethod) {
+    if (!window.confirm(`Remove ${method.name} from customer checkout?`)) return;
+    setPaymentMethodPending(method.id);
+    try {
+      await unwrap(api.delete<{ id: string; deleted: boolean }>(`/admin/payment-methods/${method.id}`));
+      setPaymentMethods((current) => current.filter((item) => item.id !== method.id));
+      toast(`${method.name} removed.`);
+    } catch (cause) {
+      toast(cause instanceof Error ? cause.message : 'Could not remove payment method.', 'error');
+    } finally {
+      setPaymentMethodPending(null);
     }
   }
 
@@ -249,29 +300,27 @@ export function SettingsView() {
             description="Enable the payment options customers can use and manage the instructions shown during checkout."
           />
           <CardBody>
-            {paymentProvidersLoading ? (
+            {paymentMethodsLoading ? (
               <p className="text-sm text-slate-500">Loading payment methods…</p>
-            ) : paymentProvidersError ? (
-              <p className="text-sm text-red-600" role="alert">{paymentProvidersError}</p>
+            ) : paymentMethodsError ? (
+              <p className="text-sm text-red-600" role="alert">{paymentMethodsError}</p>
             ) : (
               <div className="space-y-6">
-                {paymentProviders.map((provider) => {
-                  const name = provider.provider === 'MTN' ? 'MTN Mobile Money' : 'Airtel Money';
-                  return (
-                    <section key={provider.provider} className="space-y-4 rounded-xl border border-slate-200 p-4">
+                {paymentMethods.map((method) => (
+                    <section key={method.id} className="space-y-4 rounded-xl border border-slate-200 p-4">
                       <div className="flex flex-wrap items-center justify-between gap-3">
                         <div>
-                          <h3 className="font-semibold text-slate-900">{name}</h3>
+                          <h3 className="font-semibold text-slate-900">{method.name}</h3>
                           <p className="mt-1 text-sm text-slate-500">
-                            Customers only see methods that are enabled.
+                            Code: <span className="font-mono">{method.code}</span>. Customers only see enabled methods.
                           </p>
                         </div>
                         <label className="flex items-center gap-2 text-sm font-medium text-slate-700">
                           <input
                             type="checkbox"
-                            checked={provider.isEnabled}
+                            checked={method.isEnabled}
                             onChange={(event) =>
-                              updatePaymentProvider(provider.provider, { isEnabled: event.target.checked })
+                              updatePaymentMethod(method.id, { isEnabled: event.target.checked })
                             }
                             className="h-4 w-4 rounded border-slate-300 text-brand-600 focus:ring-brand-500"
                           />
@@ -279,65 +328,136 @@ export function SettingsView() {
                         </label>
                       </div>
 
-                      <Field label="Checkout mode" htmlFor={`payment-mode-${provider.provider}`}>
-                        <Select
-                          id={`payment-mode-${provider.provider}`}
-                          value={provider.apiEnabled ? 'API' : 'MANUAL'}
+                      <Field
+                        label="Display name"
+                        htmlFor={`payment-name-${method.id}`}
+                      >
+                        <Input
+                          id={`payment-name-${method.id}`}
+                          value={method.name}
+                          maxLength={100}
                           onChange={(event) =>
-                            updatePaymentProvider(provider.provider, {
-                              apiEnabled: event.target.value === 'API',
-                            })
+                            updatePaymentMethod(method.id, { name: event.target.value })
                           }
-                        >
-                          <option value="MANUAL">Manual payment and admin approval</option>
-                          <option value="API">API checkout (development/testing)</option>
-                        </Select>
+                        />
+                      </Field>
+                      <Field
+                        label="Payment code or pay-to number"
+                        htmlFor={`payment-code-${method.id}`}
+                        hint="Customers see this code when paying. Leave empty only if instructions explain another way to pay."
+                      >
+                        <Input
+                          id={`payment-code-${method.id}`}
+                          value={method.paymentCode ?? ''}
+                          maxLength={120}
+                          onChange={(event) =>
+                            updatePaymentMethod(method.id, { paymentCode: event.target.value })
+                          }
+                        />
+                      </Field>
+                      <Field
+                        label="Payment instructions"
+                        htmlFor={`payment-instructions-${method.id}`}
+                        hint="These instructions appear in the mobile checkout."
+                      >
+                        <Textarea
+                          id={`payment-instructions-${method.id}`}
+                          value={method.instructions ?? ''}
+                          maxLength={1000}
+                          onChange={(event) =>
+                            updatePaymentMethod(method.id, { instructions: event.target.value })
+                          }
+                        />
                       </Field>
 
-                      {!provider.apiEnabled && (
-                        <>
-                          <Field
-                            label="Payment code or pay-to number"
-                            htmlFor={`payment-code-${provider.provider}`}
-                            hint="This can be a USSD code, merchant code, or the number customers should pay."
-                          >
-                            <Input
-                              id={`payment-code-${provider.provider}`}
-                              value={provider.paymentCode ?? ''}
-                              maxLength={120}
-                              onChange={(event) =>
-                                updatePaymentProvider(provider.provider, { paymentCode: event.target.value })
-                              }
-                              required={provider.isEnabled}
-                            />
-                          </Field>
-                          <Field
-                            label="Payment instructions"
-                            htmlFor={`payment-instructions-${provider.provider}`}
-                            hint="Explain how to complete the payment. These instructions appear in the mobile app."
-                          >
-                            <Textarea
-                              id={`payment-instructions-${provider.provider}`}
-                              value={provider.instructions ?? ''}
-                              maxLength={1000}
-                              onChange={(event) =>
-                                updatePaymentProvider(provider.provider, { instructions: event.target.value })
-                              }
-                            />
-                          </Field>
-                        </>
-                      )}
-
-                      <Button
-                        type="button"
-                        loading={paymentProviderPending === provider.provider}
-                        onClick={() => void savePaymentProvider(provider)}
-                      >
-                        Save {name} settings
-                      </Button>
+                      <div className="flex flex-wrap gap-2">
+                        <Button
+                          type="button"
+                          loading={paymentMethodPending === method.id}
+                          onClick={() => void savePaymentMethod(method)}
+                        >
+                          Save {method.name}
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          disabled={paymentMethodPending === method.id}
+                          onClick={() => void removePaymentMethod(method)}
+                        >
+                          <Trash2 className="mr-1 h-4 w-4" />
+                          Remove
+                        </Button>
+                      </div>
                     </section>
-                  );
-                })}
+                ))}
+
+                <form onSubmit={addPaymentMethod} className="space-y-4 rounded-xl border border-dashed border-slate-300 p-4">
+                  <h3 className="font-semibold text-slate-900">Add a payment method</h3>
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <Field label="Method code" htmlFor="new-payment-code" hint="Use a stable code, e.g. BANK_TRANSFER.">
+                      <Input
+                        id="new-payment-code"
+                        value={newPaymentMethod.code}
+                        maxLength={40}
+                        pattern="[A-Za-z0-9][A-Za-z0-9_]{1,39}"
+                        onChange={(event) =>
+                          setNewPaymentMethod((current) => ({
+                            ...current,
+                            code: event.target.value.toUpperCase(),
+                          }))
+                        }
+                        required
+                      />
+                    </Field>
+                    <Field label="Display name" htmlFor="new-payment-name">
+                      <Input
+                        id="new-payment-name"
+                        value={newPaymentMethod.name}
+                        maxLength={100}
+                        onChange={(event) =>
+                          setNewPaymentMethod((current) => ({ ...current, name: event.target.value }))
+                        }
+                        required
+                      />
+                    </Field>
+                  </div>
+                  <Field label="Payment code or pay-to number" htmlFor="new-payment-paycode">
+                    <Input
+                      id="new-payment-paycode"
+                      value={newPaymentMethod.paymentCode ?? ''}
+                      maxLength={120}
+                      onChange={(event) =>
+                        setNewPaymentMethod((current) => ({ ...current, paymentCode: event.target.value }))
+                      }
+                    />
+                  </Field>
+                  <Field label="Payment instructions" htmlFor="new-payment-instructions">
+                    <Textarea
+                      id="new-payment-instructions"
+                      value={newPaymentMethod.instructions ?? ''}
+                      maxLength={1000}
+                      required={newPaymentMethod.isEnabled && !newPaymentMethod.paymentCode?.trim()}
+                      onChange={(event) =>
+                        setNewPaymentMethod((current) => ({ ...current, instructions: event.target.value }))
+                      }
+                    />
+                  </Field>
+                  <label className="flex items-center gap-2 text-sm font-medium text-slate-700">
+                    <input
+                      type="checkbox"
+                      checked={newPaymentMethod.isEnabled}
+                      onChange={(event) =>
+                        setNewPaymentMethod((current) => ({ ...current, isEnabled: event.target.checked }))
+                      }
+                      className="h-4 w-4 rounded border-slate-300 text-brand-600 focus:ring-brand-500"
+                    />
+                    Enable for customer checkout
+                  </label>
+                  <Button type="submit" loading={paymentMethodPending === 'new'}>
+                    <Plus className="mr-1 h-4 w-4" />
+                    Add payment method
+                  </Button>
+                </form>
               </div>
             )}
           </CardBody>

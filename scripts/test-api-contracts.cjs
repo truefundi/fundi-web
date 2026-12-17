@@ -33,7 +33,10 @@ const { servicesApi } = require("../src/lib/api/endpoints/services.ts");
 const { dashboardApi } = require("../src/lib/api/endpoints/dashboard.ts");
 const { broadcastsApi } = require("../src/lib/api/endpoints/broadcasts.ts");
 const { jobsApi } = require("../src/lib/api/endpoints/jobs.ts");
-const { paymentsApi } = require("../src/lib/api/endpoints/payments.ts");
+const {
+  paymentsApi,
+  customerPaymentsApi,
+} = require("../src/lib/api/endpoints/payments.ts");
 const {
   mapBackendJob,
   mapBackendJobListItem,
@@ -41,9 +44,19 @@ const {
 } = require("../src/lib/api/adapters/jobs.ts");
 const { QueryClient } = require("@tanstack/react-query");
 const { jobKeys } = require("../src/hooks/useJobs.ts");
-const { paymentKeys, invalidatePaymentDependents } = require("../src/hooks/usePayments.ts");
+const {
+  paymentKeys,
+  invalidatePaymentDependents,
+  useAdminPaymentProviders,
+  useUpdatePaymentProvider,
+} = require("../src/hooks/usePayments.ts");
 const { chatsApi } = require("../src/lib/api/endpoints/chats.ts");
 const { usersApi } = require("../src/lib/api/endpoints/users.ts");
+const { staffApi } = require("../src/lib/api/endpoints/staff.ts");
+const {
+  roleDefaultsFor,
+  ASSIGNABLE_PERMISSION_KEYS,
+} = require("../src/types/staff.ts");
 const { techniciansApi } = require("../src/lib/api/endpoints/technicians.ts");
 const { authService } = require("../src/lib/auth-service.ts");
 const reply = (body, status = 200) =>
@@ -646,6 +659,88 @@ test("payment defaults are bounded and completed-payment pages use the paginated
   assert.equal(requested[1].searchParams.get("status"), "COMPLETED");
 });
 
+test("checkout loads enabled payment methods and submits a claim using the configured method", async () => {
+  const method = {
+    code: "BANK_TRANSFER",
+    name: "Bank transfer",
+    paymentCode: null,
+    instructions: "Transfer to the listed account and enter the reference.",
+  };
+  const claimInput = {
+    serviceCategoryId: "category-1",
+    requestType: "SOS",
+    amount: 6000,
+    paymentMethod: method.code,
+    paymentNumber: "bank-ref-123",
+  };
+
+  mockFetch((url, options) => {
+    const parsed = new URL(url, "http://localhost");
+    if (parsed.pathname === "/api/v1/payments/methods") {
+      assert.equal(options.method, "GET");
+      return reply([method]);
+    }
+
+    assert.equal(parsed.pathname, "/api/v1/payments/claims");
+    assert.equal(options.method, "POST");
+    assert.deepEqual(JSON.parse(options.body), claimInput);
+    return reply({
+      id: "claim-1",
+      ...claimInput,
+      status: "PENDING",
+      reviewNote: null,
+      reviewedAt: null,
+      bookingPayment: null,
+      pricingDetails: null,
+    });
+  });
+
+  const methods = await customerPaymentsApi.listMethods();
+  assert.deepEqual(methods, [method]);
+  const claim = await customerPaymentsApi.submitClaim(claimInput);
+  assert.equal(claim.id, "claim-1");
+  assert.equal(claim.paymentMethod, "BANK_TRANSFER");
+  assert.equal(claim.status, "PENDING");
+});
+
+test("admin provider settings load and save through the provider endpoints", async () => {
+  assert.equal(typeof useAdminPaymentProviders, "function");
+  assert.equal(typeof useUpdatePaymentProvider, "function");
+
+  const provider = {
+    provider: "MTN",
+    isEnabled: true,
+    apiEnabled: false,
+    mode: "MANUAL",
+    apiAvailable: false,
+    executionMode: "UNAVAILABLE",
+    paymentCode: "1828",
+    instructions: "Dial *1828#",
+    updatedAt: null,
+  };
+  const body = {
+    isEnabled: true,
+    apiEnabled: false,
+    paymentCode: "1828",
+    instructions: "Dial *1828#",
+  };
+
+  mockFetch((url, options) => {
+    const parsed = new URL(url, "http://localhost");
+    if (options.method === "GET") {
+      assert.equal(parsed.pathname, "/api/v1/admin/payment-providers");
+      return reply([provider]);
+    }
+    assert.equal(parsed.pathname, "/api/v1/admin/payment-providers/MTN");
+    assert.equal(options.method, "PATCH");
+    assert.deepEqual(JSON.parse(options.body), body);
+    return reply(provider);
+  });
+
+  assert.deepEqual(await paymentsApi.listProviders(), [provider]);
+  assert.deepEqual(await paymentsApi.updateProvider("MTN", body), provider);
+});
+
 test("financial summary uses aggregate endpoint and retains totals beyond the displayed page", async () => {
   const totals = { total: 203, amount: 420000, currency: "RWF", generatedAt: "2026-11-26T12:00:00Z", byStatus: [{ status: "VALID", count: 203, amount: 420000 }] };
   mockFetch((url) => {
@@ -694,6 +789,175 @@ test("caller abort signals cancel requests instead of returning a timeout error"
   controller.abort();
   await assert.rejects(pending, (error) => error.name === "AbortError");
   assert.equal(seenSignal.aborted, true);
+});
+
+test("staff list sends supported filters and maps explicit grants to effective access", async () => {
+  mockFetch((url) => {
+    assert.equal(
+      url,
+      "/api/v1/admin/staff?page=2&limit=10&role=SUPPORT&search=Jane",
+    );
+    return reply({
+      data: [
+        {
+          id: "staff-1",
+          fullName: "Jane Doe",
+          email: null,
+          phoneNumber: "+250788123456",
+          role: "SUPPORT",
+          status: "ACTIVE",
+          superAdmin: false,
+          assignedPermissions: ["jobs.view", "not.a.permission", "chat.send"],
+          effectivePermissions: ["jobs.view", "chat.send"],
+        },
+      ],
+      pagination: { page: 2, limit: 10, total: 11, totalPages: 2 },
+    });
+  });
+
+  const page = await staffApi.list({
+    page: 2,
+    limit: 10,
+    role: "SUPPORT",
+    search: "  Jane  ",
+  });
+
+  assert.equal(page.pagination.total, 11);
+  assert.equal(page.data[0].email, null);
+  assert.equal(page.data[0].status, "active");
+  assert.deepEqual(page.data[0].assignedPermissions, ["jobs.view", "chat.send"]);
+  assert.deepEqual(page.data[0].effectivePermissions, ["jobs.view", "chat.send"]);
+});
+
+test("staff list omits unsupported and blank query values", async () => {
+  mockFetch((url) => {
+    assert.equal(url, "/api/v1/admin/staff");
+    return reply({
+      data: [],
+      pagination: { page: 1, limit: 10, total: 0, totalPages: 0 },
+    });
+  });
+  await staffApi.list({ search: "   " });
+});
+
+test("staff access and catalog keep module definitions and typed keys", async () => {
+  const requested = [];
+  mockFetch((url) => {
+    requested.push(url);
+    if (url === "/api/v1/admin/permissions") {
+      return reply([
+        {
+          module: "jobs",
+          permissions: [
+            {
+              id: "perm-jobs-view",
+              key: "jobs.view",
+              module: "jobs",
+              name: "View jobs",
+              description: "Read jobs",
+              sortOrder: 1,
+              reserved: false,
+            },
+          ],
+        },
+      ]);
+    }
+    return reply({
+      id: "staff-1",
+      fullName: "Jane Doe",
+      email: "jane@fundi.rw",
+      phoneNumber: "+250788123456",
+      role: "SUPPORT",
+      status: "SUSPENDED",
+      superAdmin: false,
+      assignedPermissions: ["jobs.view"],
+      effectivePermissions: [],
+      modules: [
+        {
+          module: "jobs",
+          permissions: [
+            {
+              id: "perm-jobs-view",
+              key: "jobs.view",
+              module: "jobs",
+              name: "View jobs",
+              description: "Read jobs",
+              sortOrder: 1,
+              reserved: false,
+              enabled: true,
+              locked: false,
+            },
+          ],
+        },
+      ],
+    });
+  });
+
+  const catalog = await staffApi.catalog();
+  const access = await staffApi.access("staff-1");
+
+  assert.deepEqual(requested, [
+    "/api/v1/admin/permissions",
+    "/api/v1/admin/staff/staff-1/access",
+  ]);
+  assert.equal(catalog[0].permissions[0].key, "jobs.view");
+  assert.equal(access.status, "suspended");
+  assert.deepEqual(access.effectivePermissions, []);
+  assert.equal(access.modules[0].permissions[0].enabled, true);
+});
+
+test("permission and role updates send the explicit staff payloads", async () => {
+  const requests = [];
+  mockFetch((url, options) => {
+    requests.push({ url, method: options.method, body: JSON.parse(options.body) });
+    return reply({
+      id: "staff-1",
+      fullName: "Jane Doe",
+      email: "jane@fundi.rw",
+      phoneNumber: "+250788123456",
+      role: "ACCOUNTANT",
+      status: "ACTIVE",
+      superAdmin: false,
+      assignedPermissions: ["payments.view"],
+      effectivePermissions: ["payments.view"],
+    });
+  });
+
+  await staffApi.updatePermissions("staff-1", [
+    { key: "payments.manage", enabled: true },
+    { key: "payments.approve", enabled: false },
+  ]);
+  await staffApi.updateRole("staff-1", "ACCOUNTANT");
+
+  assert.deepEqual(requests, [
+    {
+      url: "/api/v1/admin/staff/staff-1/permissions",
+      method: "PATCH",
+      body: {
+        permissions: [
+          { key: "payments.manage", enabled: true },
+          { key: "payments.approve", enabled: false },
+        ],
+      },
+    },
+    {
+      url: "/api/v1/admin/staff/staff-1/role",
+      method: "PATCH",
+      body: { role: "ACCOUNTANT" },
+    },
+  ]);
+});
+
+test("role defaults never grant the reserved staff.manage permission", () => {
+  for (const defaults of [
+    roleDefaultsFor("SUPER_ADMIN"),
+    roleDefaultsFor("ADMIN"),
+    roleDefaultsFor("ACCOUNTANT"),
+    roleDefaultsFor("SUPPORT"),
+  ]) {
+    assert.equal(defaults.includes("staff.manage"), false);
+    assert.ok(defaults.every((key) => ASSIGNABLE_PERMISSION_KEYS.includes(key)));
+  }
 });
 
 test("list rows seed the detail shell without claiming complete detail fields", () => {

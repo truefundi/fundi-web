@@ -54,12 +54,6 @@ export function LandingDraftHero() {
             <br />
           </h1>
           <div className="pointer-events-auto mt-7 flex flex-wrap justify-center gap-3">
-            <Link
-              href="/signup"
-              className="inline-flex items-center gap-2 rounded-xl bg-brand-500 px-6 py-3.5 text-sm font-bold text-white shadow-lg shadow-black/20 transition-colors hover:bg-brand-400 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
-            >
-              Find a technician <ArrowRight className="h-4 w-4" aria-hidden />
-            </Link>
           </div>
         </div>
 

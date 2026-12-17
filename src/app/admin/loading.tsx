@@ -1,10 +1,13 @@
-import { Spinner } from '@/components/ui';
-
-export default function Loading() {
+export default function AdminLoading() {
   return (
-    <div className="flex flex-col items-center justify-center py-24">
-      <Spinner size="lg" />
-      <p className="mt-4 text-sm font-medium text-slate-500">Loading…</p>
+    <div className="space-y-4 animate-pulse" aria-busy="true" aria-label="Loading page">
+      <div className="h-8 w-48 rounded-lg bg-slate-200/80" />
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+        <div className="h-24 rounded-xl bg-slate-200/70" />
+        <div className="h-24 rounded-xl bg-slate-200/70" />
+        <div className="h-24 rounded-xl bg-slate-200/70" />
+      </div>
+      <div className="h-64 rounded-xl bg-slate-200/70" />
     </div>
   );
 }

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { env } from "@/config/env";
 import { dashboardApi } from "@/lib/api";
+import type { JobPipeline } from "@/types/api";
 import type { DashboardQuery } from "@/types/dashboard";
 
 export const dashboardKeys = {

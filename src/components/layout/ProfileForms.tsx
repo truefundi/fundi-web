@@ -1,9 +1,11 @@
 'use client';
 
 import { useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/context/AuthContext';
 import { authService } from '@/lib/auth-service';
 import { api, unwrap } from '@/lib/api/client';
+import { staffKeys, useMyStaffAccess } from '@/hooks/useStaff';
 import { CheckCircle2 } from 'lucide-react';
 import { PasswordInput } from '@/components/auth/PasswordInput';
 import { authInputClass as inputClass } from '@/components/auth/styles';
@@ -20,9 +22,12 @@ function SuccessNote({ children }: { children: React.ReactNode }) {
 /** Saves identity fields through the administrator user endpoint. */
 export function ProfileDetailsForm() {
   const { user, reloadUser } = useAuth();
+  const { data: myAccess } = useMyStaffAccess(Boolean(user));
+  const queryClient = useQueryClient();
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+  const phoneValue = myAccess?.phoneNumber ?? user?.phoneNumber ?? '';
 
   return (
     <Card>
@@ -34,14 +39,16 @@ export function ProfileDetailsForm() {
             e.preventDefault();
             if (!user) return;
             const form = new FormData(e.currentTarget);
+            const phone = String(form.get('phone') ?? '').trim();
             setPending(true); setSaved(false); setError(null);
             try {
               await unwrap(api.patch(`/users/${user.id}`, {
                 fullName: String(form.get('name')).trim(),
                 email: String(form.get('email')).trim(),
-                ...(form.get('phone') ? { phoneNumber: String(form.get('phone')).trim() } : {}),
+                ...(phone ? { phoneNumber: phone } : {}),
               }));
               await reloadUser();
+              await queryClient.invalidateQueries({ queryKey: staffKeys.me });
               setSaved(true);
             } catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not update profile.'); }
             finally { setPending(false); }
@@ -64,7 +71,7 @@ export function ProfileDetailsForm() {
             <label htmlFor="phone" className="text-sm font-medium text-slate-700">
               Phone number
             </label>
-            <input id="phone" name="phone" type="tel" placeholder="Your phone number" className={inputClass} />
+            <input id="phone" name="phone" type="tel" key={phoneValue} defaultValue={phoneValue} placeholder="+250788123456" className={inputClass} />
           </div>
           <div>
             <label htmlFor="role" className="text-sm font-medium text-slate-700">

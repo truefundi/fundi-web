@@ -13,7 +13,6 @@ import {
 import {
   SERVICE_GROUPS,
   getServiceGroup,
-  isServiceGroupName,
 } from '@/config/services';
 import type { ServiceGroup } from '@/config/services';
 import type {
@@ -107,7 +106,7 @@ export function ServiceFormDialog({
   const [iconError, setIconError] = useState('');
 
   const availableCategories = useMemo<CatalogCategory[]>(() => {
-    return (categories ?? []).filter((cat) => !isServiceGroupName(cat.name));
+    return categories ?? [];
   }, [categories]);
 
   const resolveCategoryGroup = (
@@ -131,19 +130,17 @@ export function ServiceFormDialog({
         resolveCategoryGroup(cat.name) === group &&
         (cat.isActive || cat.id === preferredId),
     );
-    const pool = groupCats.length > 0 ? groupCats : availableCategories;
-
     if (preferredId) {
-      const byId = pool.find((c) => c.id === preferredId);
+      const byId = groupCats.find((c) => c.id === preferredId);
       if (byId) return byId;
     }
     if (preferredName) {
-      const byName = pool.find(
+      const byName = groupCats.find(
         (c) => c.name.toLowerCase() === preferredName.toLowerCase(),
       );
       if (byName) return byName;
     }
-    return pool[0];
+    return groupCats[0];
   };
 
   useEffect(() => {

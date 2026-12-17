@@ -1,5 +1,4 @@
-import type { JobPipeline } from "@/types/api";
-import type {
+﻿import type {
   DashboardActivityPage,
   DashboardBreakdowns,
   DashboardOverview,
@@ -28,7 +27,7 @@ export const dashboardApi = {
     return unwrap(api.get("/admin/dashboard/overview", { query, signal }));
   },
 
-  async jobPipeline(signal?: AbortSignal): Promise<JobPipeline> {
+  async jobPipeline(signal?: AbortSignal): Promise<unknown> {
     return unwrap(api.get("/admin/jobs/pipeline", { signal }));
   },
 

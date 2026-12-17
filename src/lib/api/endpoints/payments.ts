@@ -12,11 +12,7 @@ export type JobRequestType = 'NORMAL' | 'SOS';
 
 export type PaymentClaimStatus = 'PENDING' | 'APPROVED' | 'REJECTED';
 
-export type PaymentClaimMethod =
-  | 'MOBILE_MONEY'
-  | 'PAY_CODE'
-  | 'MTN'
-  | 'AIRTEL';
+export type PaymentClaimMethod = string;
 
 export interface BookingPayment {
   id: string;
@@ -71,7 +67,7 @@ export interface PaymentClaim {
   serviceCategoryId: string;
   requestType?: JobRequestType | null;
   amount: number;
-  paymentMethod: PaymentClaimMethod | string;
+  paymentMethod: PaymentClaimMethod;
   paymentNumber: string;
   transactionRef?: string | null;
   status: PaymentClaimStatus;
@@ -161,6 +157,19 @@ export const paymentsApi = {
         },
         signal,
       }),
+    );
+  },
+
+  listProviders(): Promise<PaymentProviderStatus[]> {
+    return unwrap(api.get<PaymentProviderStatus[]>('/admin/payment-providers'));
+  },
+
+  updateProvider(
+    provider: MobilePaymentProvider,
+    body: UpdatePaymentProviderInput,
+  ): Promise<PaymentProviderStatus> {
+    return unwrap(
+      api.patch<PaymentProviderStatus>(`/admin/payment-providers/${provider}`, body),
     );
   },
 
@@ -279,11 +288,28 @@ export interface PaymentQuote {
 
 export interface PaymentProviderStatus {
   provider: MobilePaymentProvider;
+  isEnabled: boolean;
   apiEnabled: boolean;
   mode: PaymentMode;
   apiAvailable: boolean;
   executionMode: 'SIMULATED' | 'UNAVAILABLE' | string;
+  paymentCode: string | null;
+  instructions: string | null;
   updatedAt: string | null;
+}
+
+export interface UpdatePaymentProviderInput {
+  isEnabled?: boolean;
+  apiEnabled?: boolean;
+  paymentCode?: string | null;
+  instructions?: string | null;
+}
+
+export interface CheckoutPaymentMethod {
+  code: string;
+  name: string;
+  paymentCode: string | null;
+  instructions: string | null;
 }
 
 export interface InitiatePaymentInput {
@@ -335,7 +361,7 @@ export interface PaymentClaimRecord {
   serviceCategoryId: string;
   requestType: BookingRequestType;
   amount: number;
-  paymentMethod: PaymentClaimMethod | 'CREDIT_CARD';
+  paymentMethod: PaymentClaimMethod;
   paymentNumber: string;
   status: 'PENDING' | 'APPROVED' | 'REJECTED';
   reviewNote: string | null;
@@ -363,6 +389,12 @@ export const customerPaymentsApi = {
     });
     return unwrap(
       api.get<PaymentQuote>(`/payments/quote?${params.toString()}`),
+    );
+  },
+
+  listMethods(): Promise<CheckoutPaymentMethod[]> {
+    return unwrap(
+      api.get<CheckoutPaymentMethod[]>('/payments/methods'),
     );
   },
 

@@ -64,7 +64,7 @@ export function AuditLogsView() {
             description="Actions performed by staff members will appear here."
           />
         ) : (
-          <Table>
+          <Table stickyFirstColumn>
             <thead>
               <tr>
                 <Th>Staff Member</Th>

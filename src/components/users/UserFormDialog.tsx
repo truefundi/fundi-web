@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useId, useState } from 'react';
-import { Check, Copy, Eye, EyeOff, RefreshCw } from 'lucide-react';
+import { AlertTriangle, Eye, EyeOff, RefreshCw, ShieldCheck } from 'lucide-react';
 import {
   Button,
   Field,
@@ -10,37 +10,35 @@ import {
   Select,
   useToast,
 } from '@/components/ui';
+import { useCreateStaff, useUpdateStaff } from '@/hooks/useStaff';
 import {
-  useCreateUser,
-  useUpdateUser,
-  type ManagedStaffRecord,
-} from '@/hooks/useUsers';
-import { USER_ROLE_LABELS, type UserRole } from '@/types/user';
+  STAFF_ROLES,
+  STAFF_ROLE_LABELS,
+  type StaffRole,
+  type StaffSummary,
+} from '@/types/staff';
 
-const ADMIN_ROLES: UserRole[] = ['SUPER_ADMIN', 'ADMIN', 'ACCOUNTANT'];
 const DEFAULT_STAFF_PASSWORD = 'FundiStaff@2026';
 
-type UserFormValues = {
+type StaffFormValues = {
   name: string;
   email: string;
   phone: string;
-  role: UserRole | '';
+  role: StaffRole | '';
   password: string;
 };
 
-const createEmptyForm = (
-  staff?: ManagedStaffRecord | null,
-): UserFormValues => ({
-  name: staff?.name ?? '',
+const createEmptyForm = (staff?: StaffSummary | null): StaffFormValues => ({
+  name: staff?.fullName ?? '',
   email: staff?.email ?? '',
-  phone: staff?.phone ?? '',
+  phone: staff?.phoneNumber ?? '',
   role: staff?.role ?? '',
   password: DEFAULT_STAFF_PASSWORD,
 });
 
-type Errors = Partial<Record<keyof UserFormValues, string>>;
+type Errors = Partial<Record<keyof StaffFormValues, string>>;
 
-function validate(input: UserFormValues, isEditing: boolean): Errors {
+function validate(input: StaffFormValues, isEditing: boolean): Errors {
   const errors: Errors = {};
 
   if (!input.name.trim()) {
@@ -55,7 +53,7 @@ function validate(input: UserFormValues, isEditing: boolean): Errors {
   if (!input.role) {
     errors.role = 'Select a staff role.';
   }
-  if (!isEditing && (!input.password || input.password.trim().length < 6)) {
+  if (!isEditing && input.password.trim().length < 6) {
     errors.password = 'Default password must be at least 6 characters.';
   }
 
@@ -66,7 +64,8 @@ type CreatedAccountSummary = {
   name: string;
   email: string;
   password: string;
-  role: UserRole;
+  role: StaffRole;
+  defaultsApplied: boolean;
 };
 
 export function UserFormDialog({
@@ -76,21 +75,20 @@ export function UserFormDialog({
 }: {
   open: boolean;
   onClose: () => void;
-  staff?: ManagedStaffRecord | null;
+  staff?: StaffSummary | null;
 }) {
   const id = useId();
   const toast = useToast();
-  const createUser = useCreateUser();
-  const updateUser = useUpdateUser();
+  const createStaff = useCreateStaff();
+  const updateStaff = useUpdateStaff();
 
   const isEditing = Boolean(staff);
 
-  const [input, setInput] = useState<UserFormValues>(() =>
+  const [input, setInput] = useState<StaffFormValues>(() =>
     createEmptyForm(staff),
   );
   const [touched, setTouched] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
-  const [copied, setCopied] = useState(false);
   const [createdAccount, setCreatedAccount] =
     useState<CreatedAccountSummary | null>(null);
 
@@ -99,13 +97,12 @@ export function UserFormDialog({
     setInput(createEmptyForm(staff));
     setTouched(false);
     setShowPassword(false);
-    setCopied(false);
     setCreatedAccount(null);
   }, [open, staff]);
 
-  const set = <K extends keyof UserFormValues>(
+  const set = <K extends keyof StaffFormValues>(
     key: K,
-    value: UserFormValues[K],
+    value: StaffFormValues[K],
   ) => {
     setInput((current) => ({
       ...current,
@@ -113,25 +110,7 @@ export function UserFormDialog({
     }));
   };
 
-  const resetDefaultPassword = () => {
-    set('password', DEFAULT_STAFF_PASSWORD);
-    toast('Default password restored', 'success');
-  };
-
-  const copyCredentials = async () => {
-    if (!createdAccount) return;
-    const text = `Email: ${createdAccount.email}\nDefault Password: ${createdAccount.password}\nChange Password URL: /admin/change-password`;
-    try {
-      await navigator.clipboard.writeText(text);
-      setCopied(true);
-      toast('Login credentials copied', 'success');
-      setTimeout(() => setCopied(false), 2000);
-    } catch {
-      toast('Could not copy automatically; please copy manually.', 'error');
-    }
-  };
-
-  const isPending = createUser.isPending || updateUser.isPending;
+  const isPending = createStaff.isPending || updateStaff.isPending;
 
   const save = async () => {
     setTouched(true);
@@ -141,42 +120,50 @@ export function UserFormDialog({
       return;
     }
 
-    const trimmedName = input.name.trim();
-    const trimmedEmail = input.email.trim();
-    const trimmedPhone = input.phone.trim();
-    const passwordToUse = input.password.trim();
-    const selectedRole = input.role;
+    const name = input.name.trim();
+    const email = input.email.trim();
+    const phone = input.phone.trim();
+    const role = input.role;
+    const password = input.password.trim();
 
     try {
       if (isEditing && staff) {
-        await updateUser.mutateAsync({
+        const result = await updateStaff.mutateAsync({
           id: staff.id,
-          name: trimmedName,
-          email: trimmedEmail,
-          phone: trimmedPhone,
-          role: selectedRole,
-          status: staff.status,
-          createdAt: staff.createdAt,
+          name,
+          email,
+          phone,
+          role,
+          previousRole: staff.role,
         });
-        toast(`${trimmedName} updated successfully`, 'success');
+
+        if (!result.defaultsApplied) {
+          toast(
+            `${name} updated, but role defaults could not be applied. Open Permissions for this staff member and use "Role defaults" to retry.`,
+            'error',
+          );
+        } else {
+          toast(`${name} updated successfully`, 'success');
+        }
         onClose();
         return;
       }
 
-      await createUser.mutateAsync({
-        name: trimmedName,
-        email: trimmedEmail,
-        phone: trimmedPhone,
-        role: selectedRole,
-        password: passwordToUse,
+      const result = await createStaff.mutateAsync({
+        name,
+        email,
+        phone,
+        role,
+        password,
       });
 
-      toast(`${trimmedName} added with default password`, 'success');
+      toast(`${name} added to staff`, 'success');
       setCreatedAccount({
-        name: trimmedName,
-        email: trimmedEmail,
-        password: passwordToUse,
-        role: selectedRole,
+        name,
+        email,
+        password,
+        role,
+        defaultsApplied: result.defaultsApplied,
       });
     } catch (err: unknown) {
       const message =
@@ -198,37 +185,21 @@ export function UserFormDialog({
         onClose={onClose}
         title="Staff account created"
         description="Share these initial sign-in details with the staff member. They can update their password after signing in."
-        footer={
-          <>
-            <Button variant="secondary" onClick={copyCredentials}>
-              {copied ? (
-                <>
-                  <Check className="mr-2 h-4 w-4" />
-                  Copied
-                </>
-              ) : (
-                <>
-                  <Copy className="mr-2 h-4 w-4" />
-                  Copy credentials
-                </>
-              )}
-            </Button>
-            <Button onClick={onClose}>Done</Button>
-          </>
-        }
+        footer={<Button onClick={onClose}>Done</Button>}
       >
         <div className="space-y-3 rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm">
           <div>
             <span className="block text-xs font-medium text-slate-500">
-              Staff Member
+              Staff member
             </span>
             <span className="font-medium text-slate-900">
-              {createdAccount.name} ({USER_ROLE_LABELS[createdAccount.role]})
+              {createdAccount.name} (
+              {STAFF_ROLE_LABELS[createdAccount.role]})
             </span>
           </div>
           <div>
             <span className="block text-xs font-medium text-slate-500">
-              Email Address
+              Email address
             </span>
             <span className="font-mono text-slate-900">
               {createdAccount.email}
@@ -236,18 +207,34 @@ export function UserFormDialog({
           </div>
           <div>
             <span className="block text-xs font-medium text-slate-500">
-              Default Password
+              Default password
             </span>
             <span className="font-mono font-semibold text-slate-900">
               {createdAccount.password}
             </span>
           </div>
+
+          {createdAccount.defaultsApplied ? (
+            <p className="flex items-start gap-2 rounded-lg bg-emerald-50 px-3 py-2 text-xs text-emerald-800">
+              <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+              {STAFF_ROLE_LABELS[createdAccount.role]} default permissions were
+              applied. You can fine-tune each permission from the Permissions
+              button in the staff table.
+            </p>
+          ) : (
+            <p className="flex items-start gap-2 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">
+              <AlertTriangle
+                className="mt-0.5 h-4 w-4 shrink-0"
+                aria-hidden
+              />
+              The account was created, but default permissions could not be
+              applied. Open Permissions for this staff member and use &quot;Role
+              defaults&quot; to retry.
+            </p>
+          )}
+
           <p className="pt-1 text-xs text-slate-500">
-            Staff members can change their password anytime under{' '}
-            <span className="font-medium text-slate-700">
-              Change password
-            </span>{' '}
-            after logging in.
+            Staff members can change their password after signing in.
           </p>
         </div>
       </Modal>
@@ -258,26 +245,18 @@ export function UserFormDialog({
     <Modal
       open={open}
       onClose={onClose}
-      title={isEditing ? 'Edit staff member' : 'Add administrative staff'}
+      title={isEditing ? 'Edit staff member' : 'Add staff member'}
       description={
         isEditing
-          ? 'Update the staff member phone number, contact details, or role.'
-          : 'Create a new account for a Super Admin, Admin Support, or Accountant with a default password.'
+          ? "Update contact details or role. Changing a role applies that role's default permissions."
+          : 'Create an internal account. The staff member sets their password later through the reset flow.'
       }
       footer={
         <>
-          <Button
-            variant="secondary"
-            onClick={onClose}
-            disabled={isPending}
-          >
+          <Button variant="secondary" onClick={onClose} disabled={isPending}>
             Cancel
           </Button>
-          <Button
-            onClick={save}
-            loading={isPending}
-            disabled={isPending}
-          >
+          <Button onClick={save} loading={isPending} disabled={isPending}>
             {isEditing ? 'Save changes' : 'Add staff member'}
           </Button>
         </>
@@ -304,6 +283,7 @@ export function UserFormDialog({
           label="Email Address"
           htmlFor={`${id}-email`}
           error={errors.email}
+          hint="Required for staff sign-in and password recovery."
         >
           <Input
             id={`${id}-email`}
@@ -330,20 +310,25 @@ export function UserFormDialog({
         </Field>
 
         <Field
-          label="Management Role"
+          label="Staff Role"
           htmlFor={`${id}-role`}
           error={errors.role}
+          hint={
+            input.role === 'SUPER_ADMIN'
+              ? 'Super Admins always have full access. Their stored permission grants are cleared.'
+              : 'The role is a label that supplies the starting permission set. You can adjust it afterwards.'
+          }
         >
           <Select
             id={`${id}-role`}
             value={input.role}
-            onChange={(e) => set('role', e.target.value as UserRole)}
+            onChange={(e) => set('role', e.target.value as StaffRole)}
             invalid={Boolean(errors.role)}
           >
             <option value="">Select staff role</option>
-            {ADMIN_ROLES.map((r) => (
-              <option key={r} value={r}>
-                {USER_ROLE_LABELS[r]}
+            {STAFF_ROLES.map((role) => (
+              <option key={role} value={role}>
+                {STAFF_ROLE_LABELS[role]}
               </option>
             ))}
           </Select>
@@ -384,7 +369,7 @@ export function UserFormDialog({
                 type="button"
                 variant="secondary"
                 size="sm"
-                onClick={resetDefaultPassword}
+                onClick={() => set('password', DEFAULT_STAFF_PASSWORD)}
                 title="Reset to default password"
               >
                 <RefreshCw className="mr-1.5 h-3.5 w-3.5" />

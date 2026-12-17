@@ -20,10 +20,13 @@ import {
   type PaymentClaim,
   type PaymentClaimStatus,
   type PaymentProviderStatus,
+  type CheckoutPaymentMethod,
   type ReviewPaymentClaimInput,
   type UpdateCompletedPaymentInput,
   type PaymentFilters,
   type PaymentQuery,
+  type MobilePaymentProvider,
+  type UpdatePaymentProviderInput,
 } from '@/lib/api/endpoints/payments';
 import type { AdminPage } from '@/types/api';
 
@@ -34,23 +37,32 @@ export const paymentKeys = {
   claims: (status?: PaymentClaimStatus | 'ALL') =>
     ['payments', 'claims', status ?? 'ALL'] as const,
   claim: (claimId: string) => ['payments', 'claim', claimId] as const,
+  providerConfig: () => ['payments', 'provider-config'] as const,
+  providerStatus: () => ['payments', 'providers'] as const,
+  methods: () => ['payments', 'methods'] as const,
 };
 
 const FALLBACK_PROVIDERS: PaymentProviderStatus[] = [
   {
     provider: 'MTN',
+    isEnabled: true,
     apiEnabled: false,
     apiAvailable: false,
     mode: 'MANUAL',
     executionMode: 'MANUAL',
+    paymentCode: null,
+    instructions: null,
     updatedAt: '2026-01-01T00:00:00.000Z',
   },
   {
     provider: 'AIRTEL',
+    isEnabled: true,
     apiEnabled: false,
     apiAvailable: false,
     mode: 'MANUAL',
     executionMode: 'MANUAL',
+    paymentCode: null,
+    instructions: null,
     updatedAt: '2026-01-01T00:00:00.000Z',
   },
 ];
@@ -250,7 +262,7 @@ export function usePaymentQuote(
 
 export function usePaymentProviders(enabled = false) {
   return useQuery({
-    queryKey: [...paymentKeys.all, 'providers'] as const,
+    queryKey: paymentKeys.providerStatus(),
     queryFn: async (): Promise<PaymentProviderStatus[]> => {
       try {
         const list = await customerPaymentsApi.listProviders();
@@ -262,6 +274,43 @@ export function usePaymentProviders(enabled = false) {
     enabled,
     initialData: FALLBACK_PROVIDERS,
     staleTime: Infinity,
+    retry: false,
+  });
+}
+
+export function useAdminPaymentProviders(enabled = true) {
+  return useQuery({
+    queryKey: paymentKeys.providerConfig(),
+    queryFn: () => paymentsApi.listProviders(),
+    enabled,
+    staleTime: 15_000,
+  });
+}
+
+export function useUpdatePaymentProvider() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      provider,
+      ...body
+    }: { provider: MobilePaymentProvider } & UpdatePaymentProviderInput) =>
+      paymentsApi.updateProvider(provider, body),
+    onSuccess: () => {
+      void Promise.all([
+        queryClient.invalidateQueries({ queryKey: paymentKeys.providerConfig() }),
+        queryClient.invalidateQueries({ queryKey: paymentKeys.providerStatus() }),
+        queryClient.invalidateQueries({ queryKey: paymentKeys.methods() }),
+      ]);
+    },
+  });
+}
+
+export function useCheckoutPaymentMethods(enabled = false) {
+  return useQuery<CheckoutPaymentMethod[]>({
+    queryKey: paymentKeys.methods(),
+    queryFn: () => customerPaymentsApi.listMethods(),
+    enabled,
+    staleTime: 0,
     retry: false,
   });
 }
