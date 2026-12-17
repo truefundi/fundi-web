@@ -262,6 +262,7 @@ export type CreateStaffInput = {
   email: string;
   phone: string;
   role: StaffRole;
+  password: string;
 };
 
 export type StaffMutationResult = {
@@ -280,6 +281,7 @@ export function useCreateStaff() {
           phoneNumber: input.phone.trim(),
           email: input.email.trim(),
           role: input.role,
+          password: input.password,
         }),
       );
 

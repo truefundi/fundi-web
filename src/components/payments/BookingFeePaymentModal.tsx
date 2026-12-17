@@ -130,13 +130,20 @@ export function BookingFeePaymentModal({
   const activeChannel =
     channels.find((channel) => channel.id === selectedChannel) ?? channels[0];
 
-  const providerMode = useMemo(() => {
-    if (!activeChannel?.provider) return 'MANUAL';
-    const found = providersQuery.data?.find(
-      (p) => p.provider === activeChannel.provider,
+  const providerStatus = useMemo(() => {
+    if (!activeChannel?.provider) return null;
+    return (
+      providersQuery.data?.find((p) => p.provider === activeChannel.provider) ?? null
     );
-    return found?.mode ?? 'MANUAL';
   }, [activeChannel?.provider, providersQuery.data]);
+
+  const providerMode = providerStatus?.mode ?? 'MANUAL';
+  const apiAvailable = providerStatus?.apiAvailable ?? false;
+  const canUseApiPush = Boolean(activeChannel?.provider) && providerMode === 'API' && apiAvailable;
+  // Manual "I have paid" claims are accepted for every enabled provider,
+  // including providers currently in API mode.
+  const canSubmitManualClaim =
+    !activeChannel?.provider || (providerStatus?.isEnabled ?? true);
 
   const dialString = useMemo(() => {
     if (!activeChannel?.payCode || !activeChannel.dialTemplate) return null;
@@ -259,10 +266,10 @@ export function BookingFeePaymentModal({
       return;
     }
 
-    if (!activeChannel.provider || providerMode === 'MANUAL') {
+    if (!activeChannel.provider || !canUseApiPush) {
       setFeedback({
         tone: 'info',
-        text: 'Direct push is in manual mode for this channel. Pay using the code below and submit your payment claim.',
+        text: 'Automatic payment is unavailable for this channel. Pay using the code below and submit your payment claim.',
       });
       return;
     }
@@ -296,6 +303,13 @@ export function BookingFeePaymentModal({
   const handleSubmitClaim = async () => {
     setFeedback(null);
 
+    if (!canSubmitManualClaim) {
+      setFeedback({
+        tone: 'error',
+        text: 'Manual "Pay with Code" is not available for this provider right now.',
+      });
+      return;
+    }
     if (!serviceCategoryId) {
       setFeedback({
         tone: 'error',
@@ -444,36 +458,47 @@ export function BookingFeePaymentModal({
             </div>
 
             {isMobileMoney ? (
-              <form onSubmit={handleInitiatePush} className="mt-4">
-                <div className="flex flex-col gap-3 sm:flex-row">
-                  <input
-                    type="tel"
-                    value={phoneInput}
-                    onChange={(e) => setPhoneInput(e.target.value)}
-                    placeholder="ex: 078/9xxxxxxx"
-                    className="h-12 flex-1 rounded-xl border border-slate-300 px-4 text-sm text-slate-900 placeholder:text-slate-400 focus:border-slate-500 focus:outline-none"
-                  />
-                  <button
-                    type="submit"
-                    disabled={!isPhoneValid || isSubmitting}
-                    className={cn(
-                      'h-12 shrink-0 rounded-xl px-6 text-sm font-semibold transition',
-                      isPhoneValid && !isSubmitting
-                        ? 'bg-emerald-600 text-white hover:bg-emerald-700'
-                        : 'cursor-not-allowed bg-lime-200 text-slate-500',
-                    )}
-                  >
-                    {initiateMutation.isPending
-                      ? 'Processing...'
-                      : `Pay ${amount.toLocaleString()} ${currency}`}
-                  </button>
-                </div>
-
-                <p className="mt-3 text-xs leading-relaxed text-slate-500">
-                  After you press pay, you will be prompted to submit your Mobile
-                  Money PIN on your phone to complete the payment.
-                </p>
-              </form>
+              <div className="mt-4 space-y-3">
+                {canUseApiPush ? (
+                  <form onSubmit={handleInitiatePush} className="space-y-3">
+                    <div className="flex flex-col gap-3 sm:flex-row">
+                      <input
+                        type="tel"
+                        value={phoneInput}
+                        onChange={(e) => setPhoneInput(e.target.value)}
+                        placeholder="ex: 078/9xxxxxxx"
+                        className="h-12 flex-1 rounded-xl border border-slate-300 px-4 text-sm text-slate-900 placeholder:text-slate-400 focus:border-slate-500 focus:outline-none"
+                      />
+                      <button
+                        type="submit"
+                        disabled={!isPhoneValid || isSubmitting}
+                        className={cn(
+                          'h-12 shrink-0 rounded-xl px-6 text-sm font-semibold transition',
+                          isPhoneValid && !isSubmitting
+                            ? 'bg-emerald-600 text-white hover:bg-emerald-700'
+                            : 'cursor-not-allowed bg-lime-200 text-slate-500',
+                        )}
+                      >
+                        {initiateMutation.isPending
+                          ? 'Processing...'
+                          : `Pay ${amount.toLocaleString()} ${currency}`}
+                      </button>
+                    </div>
+                    <p className="text-xs leading-relaxed text-slate-500">
+                      Automatic payment is the fastest option. Confirm the prompt on your phone to complete payment.
+                    </p>
+                  </form>
+                ) : (
+                  <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-xs text-amber-900">
+                    <p className="font-semibold">Automatic payment unavailable</p>
+                    <p className="mt-1">
+                      {providerStatus?.mode === 'API'
+                        ? 'The automatic payment service is currently unavailable. Use Pay with Code below.'
+                        : 'Automatic payment is not enabled for this provider. Use Pay with Code below.'}
+                    </p>
+                  </div>
+                )}
+              </div>
             ) : (
               <div className="mt-4 rounded-2xl border border-slate-200 bg-slate-50 p-4 text-xs text-slate-600">
                 Complete your {activeChannel.label.toLowerCase()} booking payment

@@ -44,7 +44,12 @@ const {
 } = require("../src/lib/api/adapters/jobs.ts");
 const { QueryClient } = require("@tanstack/react-query");
 const { jobKeys } = require("../src/hooks/useJobs.ts");
-const { paymentKeys, invalidatePaymentDependents } = require("../src/hooks/usePayments.ts");
+const {
+  paymentKeys,
+  invalidatePaymentDependents,
+  useAdminPaymentProviders,
+  useUpdatePaymentProvider,
+} = require("../src/hooks/usePayments.ts");
 const { chatsApi } = require("../src/lib/api/endpoints/chats.ts");
 const { usersApi } = require("../src/lib/api/endpoints/users.ts");
 const { staffApi } = require("../src/lib/api/endpoints/staff.ts");
@@ -696,6 +701,44 @@ test("checkout loads enabled payment methods and submits a claim using the confi
   assert.equal(claim.id, "claim-1");
   assert.equal(claim.paymentMethod, "BANK_TRANSFER");
   assert.equal(claim.status, "PENDING");
+});
+
+test("admin provider settings load and save through the provider endpoints", async () => {
+  assert.equal(typeof useAdminPaymentProviders, "function");
+  assert.equal(typeof useUpdatePaymentProvider, "function");
+
+  const provider = {
+    provider: "MTN",
+    isEnabled: true,
+    apiEnabled: false,
+    mode: "MANUAL",
+    apiAvailable: false,
+    executionMode: "UNAVAILABLE",
+    paymentCode: "1828",
+    instructions: "Dial *1828#",
+    updatedAt: null,
+  };
+  const body = {
+    isEnabled: true,
+    apiEnabled: false,
+    paymentCode: "1828",
+    instructions: "Dial *1828#",
+  };
+
+  mockFetch((url, options) => {
+    const parsed = new URL(url, "http://localhost");
+    if (options.method === "GET") {
+      assert.equal(parsed.pathname, "/api/v1/admin/payment-providers");
+      return reply([provider]);
+    }
+    assert.equal(parsed.pathname, "/api/v1/admin/payment-providers/MTN");
+    assert.equal(options.method, "PATCH");
+    assert.deepEqual(JSON.parse(options.body), body);
+    return reply(provider);
+  });
+
+  assert.deepEqual(await paymentsApi.listProviders(), [provider]);
+  assert.deepEqual(await paymentsApi.updateProvider("MTN", body), provider);
 });
 
 test("financial summary uses aggregate endpoint and retains totals beyond the displayed page", async () => {
