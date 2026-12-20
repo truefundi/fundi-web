@@ -1,4 +1,4 @@
-import type { LucideIcon } from "lucide-react";
+﻿import type { LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { ArrowUpRight } from "lucide-react";
@@ -29,9 +29,9 @@ export function StatCard({
           "transition-all duration-150 group-hover:-translate-y-0.5 group-hover:border-brand-300 group-hover:shadow-md",
       )}
     >
-      <div className="flex items-center justify-between">
-        <p className="text-sm font-semibold text-slate-700">{label}</p>
-        <span className="relative flex h-9 w-9 items-center justify-center rounded-lg bg-brand-50 text-brand-600">
+      <div className="flex min-w-0 items-center justify-between gap-2">
+        <p className="truncate text-sm font-semibold text-slate-700">{label}</p>
+        <span className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-brand-50 text-brand-600">
           <Icon
             className={cn(
               "h-5 w-5",
@@ -77,3 +77,4 @@ export function StatCard({
     card
   );
 }
+

@@ -1,14 +1,17 @@
 "use client";
 
 import { usePathname } from "next/navigation";
+import { useAuth } from "@/context/AuthContext";
 import { useDashboardPrefetch } from "@/hooks/useDashboard";
 
-/**
- * Mounted outside RequireAuth so the default dashboard data starts loading in
- * parallel with the session check. Renders nothing and exposes no data.
- */
 export function DashboardPrefetch() {
   const pathname = usePathname();
-  useDashboardPrefetch(pathname === "/admin");
+  const { user, isPermissionsLoading, hasPermission } = useAuth();
+  const canPrefetch =
+    Boolean(user) &&
+    !isPermissionsLoading &&
+    hasPermission("dashboard.view");
+
+  useDashboardPrefetch(pathname === "/admin" && canPrefetch);
   return null;
 }
