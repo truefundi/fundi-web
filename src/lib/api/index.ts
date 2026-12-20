@@ -10,6 +10,7 @@ export { healthApi } from './endpoints/health';
 export { jobsApi } from './endpoints/jobs';
 export { jobChatsApi } from './endpoints/job-chats';
 export { servicesApi } from './endpoints/services';
+export { staffApi } from './endpoints/staff';
 export { techniciansApi } from './endpoints/technicians';
 export { technicianDocumentsApi } from './endpoints/technician-documents';
 export { technicianServicesApi } from './endpoints/technician-services';

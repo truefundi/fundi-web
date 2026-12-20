@@ -16,12 +16,13 @@ export const chatKeys = {
   detail: (id: string, adminId?: string) => ['chats', 'detail', id, adminId] as const,
 };
 
-export function useChats(query: ConversationQuery) {
+export function useChats(query: ConversationQuery, enabled = true) {
   const { user } = useAuth();
   return useQuery({
     queryKey: chatKeys.list(query, user?.id),
     queryFn: ({ signal }) => chatsApi.list(query, user?.id, signal),
     placeholderData: keepPreviousData,
+    enabled,
   });
 }
 
