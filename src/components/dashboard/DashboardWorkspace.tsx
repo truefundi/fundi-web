@@ -1874,7 +1874,7 @@ export function DashboardWorkspace() {
 
         {section === "overview" && (
           <div className="space-y-6">
-          <div className="grid gap-6 xl:grid-cols-2">
+          <div className="grid min-w-0 items-stretch gap-6 xl:grid-cols-2">
             <TrendChart
               title="Platform activity"
               description="Accounts and job activity over the selected period"
@@ -1907,9 +1907,8 @@ export function DashboardWorkspace() {
               rows={((breakdowns?.technicians.verificationStatus?.length ?? 0) > 0 ? (breakdowns?.technicians.verificationStatus ?? []).map((row) => ({ label: displayEnum(String(row.verificationStatus ?? "Unknown")), value: row.count })) : fallbackTechVerificationRows)}
               loading={breakdownLoading}
             />)}
-          </div>
-          {canViewChats && (<div className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs">
-            <div className="flex flex-wrap items-center justify-between gap-3">
+            {canViewChats && (<div className="flex h-full flex-col justify-between rounded-xl border border-slate-200 bg-white p-5 shadow-xs">
+            <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
                 <h3 className="text-base font-semibold text-slate-900">Live conversations</h3>
                 <p className="text-sm text-slate-500">
@@ -1918,15 +1917,15 @@ export function DashboardWorkspace() {
               </div>
               <Link
                 href="/admin/chats"
-                className="inline-flex items-center rounded-lg bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-slate-800"
+                className="shrink-0 inline-flex items-center whitespace-nowrap rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-slate-800"
               >
                 Open live chats
               </Link>
             </div>
-            <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="mt-4 grid gap-3 sm:grid-cols-2">
               <div className="rounded-lg border border-slate-100 bg-slate-50 p-3">
                 <p className="text-xs font-medium text-slate-500">Total conversations</p>
-                <p className="mt-1 text-xl font-semibold text-slate-900">
+                <p className="mt-1 text-lg font-semibold text-slate-900">
                   {(sumCounts(overview?.conversations ?? []) || fallbackChatsTotal)}
                 </p>
               </div>
@@ -1945,15 +1944,17 @@ export function DashboardWorkspace() {
                 );
               })}
             </div>
+
           </div>
           )}
+        </div>
         </div>
         )}
 
 
         {section === "jobs" && (
           <div className="space-y-6">
-            <div className="grid gap-6 xl:grid-cols-2">
+            <div className="grid min-w-0 items-stretch gap-6 xl:grid-cols-2">
               <TrendChart
                 title="Job volume over time"
                 description="Created and completed jobs per time bucket"
@@ -1968,7 +1969,7 @@ export function DashboardWorkspace() {
                 loading={breakdownLoading}
               />
             </div>
-            <div className="grid gap-6 xl:grid-cols-2">
+            <div className="grid min-w-0 items-stretch gap-6 xl:grid-cols-2">
               <BarChart
                 title="Service demand"
                 description="Most requested categories in the selected period"
@@ -2000,7 +2001,7 @@ export function DashboardWorkspace() {
 
         {section === "payments" && (
           <div className="space-y-6">
-            <div className="grid gap-6 xl:grid-cols-2">
+            <div className="grid min-w-0 items-stretch gap-6 xl:grid-cols-2">
               <TrendChart
                 title="Booking value over time"
                 description="Payment volume by time bucket (RWF)"
@@ -2039,7 +2040,7 @@ export function DashboardWorkspace() {
 
         {section === "quality" && (
           <div className="space-y-6">
-            <div className="grid gap-6 xl:grid-cols-2">
+            <div className="grid min-w-0 items-stretch gap-6 xl:grid-cols-2">
               <TrendChart
                 title="Service and rating trends"
                 description="Service catalog growth and submitted ratings"
@@ -2057,7 +2058,7 @@ export function DashboardWorkspace() {
                 loading={breakdownLoading}
               />
             </div>
-            <div className="grid gap-6 xl:grid-cols-2">
+            <div className="grid min-w-0 items-stretch gap-6 xl:grid-cols-2">
               <DonutChart
                 title="Technician verification"
                 description="Current technician profiles by verification state"
@@ -2093,7 +2094,7 @@ export function DashboardWorkspace() {
 
         {section === "operations" && (
           <div className="space-y-6">
-            <div className="grid gap-6 xl:grid-cols-2">
+            <div className="grid min-w-0 items-stretch gap-6 xl:grid-cols-2">
               <TrendChart
                 title="Support activity"
                 description="Chat messages and newly opened disputes"
@@ -2170,7 +2171,7 @@ export function DashboardWorkspace() {
               ]}
               loading={analytics.overview.isPending}
             />
-            <div className="grid gap-6 xl:grid-cols-2">
+            <div className="grid min-w-0 items-stretch gap-6 xl:grid-cols-2">
               <VerificationQueue />
               <AttentionQueue />
             </div>
