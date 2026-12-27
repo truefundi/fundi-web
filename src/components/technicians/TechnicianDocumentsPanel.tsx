@@ -1,4 +1,4 @@
-'use client';
+﻿'use client';
 
 import { useEffect, useState } from 'react';
 import { CheckCircle2, Download, Eye, FileText, X, XCircle } from 'lucide-react';
@@ -142,7 +142,7 @@ function getEffectiveStatus(doc: TechnicianDocumentRecord): DocumentReviewStatus
         kind: 'document',
         id: doc.id,
         title: doc.title,
-        subtitle: `${technicianName} · ${doc.originalFileName} · ${statusLabel(effective)}`,
+        subtitle: `${technicianName}  ${doc.originalFileName}  ${statusLabel(effective)}`,
         url,
         mimeType: blob.type || doc.mimeType,
         document: doc,
@@ -226,7 +226,7 @@ function getEffectiveStatus(doc: TechnicianDocumentRecord): DocumentReviewStatus
             current?.kind === 'document' && current.id === doc.id
               ? {
                   ...current,
-                  subtitle: `${technicianName} · ${doc.originalFileName} · ${statusLabel(persistedStatus)}`,
+                  subtitle: `${technicianName} ${doc.originalFileName}  ${statusLabel(persistedStatus)}`,
                   document: updatedDoc ?? { ...doc, status: nextStatus, reviewNote: reviewNote ?? null },
                 }
               : current,
@@ -254,7 +254,7 @@ function getEffectiveStatus(doc: TechnicianDocumentRecord): DocumentReviewStatus
   return (
     <Card>
       <CardHeader
-        title={`Verification · ${technicianName}`}
+        title={`Verification  ${technicianName}`}
         action={
           <div className="flex flex-wrap items-center justify-end gap-2">
             {canApprove && (
@@ -307,7 +307,7 @@ function getEffectiveStatus(doc: TechnicianDocumentRecord): DocumentReviewStatus
                     // eslint-disable-next-line @next/next/no-img-element
                     <img
                       src={profilePictureUrl}
-                      alt={`Profile · ${technicianName}`}
+                      alt={`Profile ${technicianName}`}
                       className="h-10 w-10 rounded-md object-cover"
                     />
                   ) : (
@@ -317,7 +317,7 @@ function getEffectiveStatus(doc: TechnicianDocumentRecord): DocumentReviewStatus
                   )}
                   <div>
                     <p className="text-sm font-semibold text-slate-900">
-                      Profile picture <span className="font-normal text-slate-500">· {technicianName}</span>
+                      Profile picture <span className="font-normal text-slate-500"> {technicianName}</span>
                     </p>
                     <p className="text-xs text-emerald-700">Uploaded</p>
                   </div>
@@ -336,7 +336,7 @@ function getEffectiveStatus(doc: TechnicianDocumentRecord): DocumentReviewStatus
                 <div className="flex items-center justify-between gap-3">
                   <div>
                     <p className="text-sm font-semibold text-slate-900">
-                      Profile picture <span className="font-normal text-slate-500">· {technicianName}</span>
+                      Profile picture <span className="font-normal text-slate-500"> {technicianName}</span>
                     </p>
                     <p className="text-xs text-amber-700">
                       Optional. Upload it from Edit profile at the top of the page.
@@ -359,10 +359,10 @@ function getEffectiveStatus(doc: TechnicianDocumentRecord): DocumentReviewStatus
                       <FileText className="mt-0.5 h-5 w-5 shrink-0 text-slate-500" />
                       <div className="min-w-0">
                         <p className="truncate text-sm font-semibold text-slate-900">
-                          {item.title} <span className="font-normal text-slate-500">· {technicianName}</span>
+                          {item.title} <span className="font-normal text-slate-500"> {technicianName}</span>
                         </p>
                         <p className="text-xs text-slate-500">
-                          {item.originalFileName} · {statusLabel(currentStatus)}
+                          {item.originalFileName} {statusLabel(currentStatus)}
                         </p>
                       </div>
                     </div>
@@ -429,7 +429,7 @@ function getEffectiveStatus(doc: TechnicianDocumentRecord): DocumentReviewStatus
                 <div className="flex items-center justify-between gap-3">
                   <div>
                     <p className="text-sm font-semibold text-slate-900">
-                      National ID <span className="font-normal text-slate-500">· {technicianName}</span>
+                      National ID <span className="font-normal text-slate-500"> {technicianName}</span>
                     </p>
                     <p className="text-xs text-amber-700">
                       Not submitted yet. Upload it from Edit profile.
@@ -447,7 +447,7 @@ function getEffectiveStatus(doc: TechnicianDocumentRecord): DocumentReviewStatus
                 <div className="flex items-center justify-between gap-3">
                   <div>
                     <p className="text-sm font-semibold text-slate-900">
-                      Certificate 1 <span className="font-normal text-slate-500">· {technicianName}</span>
+                      Certificate 1 <span className="font-normal text-slate-500"> {technicianName}</span>
                     </p>
                     <p className="text-xs text-amber-700">
                       Not submitted yet. Upload it from Edit profile.
@@ -470,7 +470,7 @@ function getEffectiveStatus(doc: TechnicianDocumentRecord): DocumentReviewStatus
           className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4"
           role="dialog"
           aria-modal="true"
-          aria-label={`${preview.title} — ${technicianName}`}
+          aria-label={`${preview.title}${technicianName}`}
         >
           <div className="flex max-h-[90vh] w-full max-w-4xl flex-col overflow-hidden rounded-xl bg-white shadow-2xl">
             <div className="flex items-center justify-between gap-3 border-b border-slate-200 px-5 py-3.5">
@@ -478,7 +478,7 @@ function getEffectiveStatus(doc: TechnicianDocumentRecord): DocumentReviewStatus
                 <FileText className="h-5 w-5 shrink-0 text-rose-600" />
                 <div className="min-w-0">
                   <h3 className="truncate text-base font-semibold text-slate-900">
-                    {preview.title} — {technicianName}
+                    {preview.title}  {technicianName}
                   </h3>
                   <p className="truncate text-xs text-slate-500">{preview.subtitle}</p>
                 </div>
@@ -497,7 +497,7 @@ function getEffectiveStatus(doc: TechnicianDocumentRecord): DocumentReviewStatus
               {preview.mimeType?.includes('pdf') ? (
                 <iframe
                   src={preview.url}
-                  title={`${preview.title} — ${technicianName}`}
+                  title={`${preview.title}  ${technicianName}`}
                   className="h-[62vh] w-full rounded-lg border border-slate-200 bg-white"
                 />
               ) : (
@@ -505,7 +505,7 @@ function getEffectiveStatus(doc: TechnicianDocumentRecord): DocumentReviewStatus
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
                     src={preview.url}
-                    alt={`${preview.title} — ${technicianName}`}
+                    alt={`${preview.title}  ${technicianName}`}
                     className="max-h-[62vh] w-auto rounded object-contain"
                   />
                 </div>
@@ -562,9 +562,9 @@ function getEffectiveStatus(doc: TechnicianDocumentRecord): DocumentReviewStatus
       <ConfirmDialog
         open={dialog === 'reject'}
         onClose={() => setDialog(null)}
-        onConfirm={() =>
+        onConfirm={(reason) =>
           runVerification(
-            () => reject.mutateAsync({ id: technician.id }),
+            () => reject.mutateAsync({ id: technician.id, reason }),
             `Verification ${revoking ? 'revoked' : 'rejected'} for ${technicianName}`,
           )
         }
@@ -573,6 +573,7 @@ function getEffectiveStatus(doc: TechnicianDocumentRecord): DocumentReviewStatus
         title={revoking ? `Revoke verification for ${technicianName}?` : `Reject ${technicianName}?`}
         description="The technician will not receive jobs until they resubmit and are approved."
         confirmLabel={revoking ? 'Revoke' : 'Reject'}
+        reasonLabel="Reason"
       />
     </Card>
   );
