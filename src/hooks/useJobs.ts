@@ -26,11 +26,12 @@ export const jobKeys = {
   stats: ['jobs', 'stats'] as const,
 };
 
-export function useJobs(query: JobQuery) {
+export function useJobs(query: JobQuery, enabled = true) {
   return useQuery({
     queryKey: jobKeys.list(query),
     queryFn: ({ signal }) => jobsApi.list(query, signal),
     placeholderData: keepPreviousData,
+    enabled,
   });
 }
 

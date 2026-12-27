@@ -21,34 +21,34 @@ const storeCopy: Record<Store, { caption: string; name: string; ariaLabel: strin
     ariaLabel: 'App Store, coming soon',
   },
   'google-play': {
-    caption: 'Get it on',
-    name: 'Google Play',
-    ariaLabel: 'Google Play, coming soon',
+    caption: 'Download on the',
+    name: 'Play Store',
+    ariaLabel: 'Google Play Store, coming soon',
   },
 };
 
 export function StoreButton({ store, className, tone = 'dark', href }: StoreButtonProps) {
   const copy = storeCopy[store];
   const styles = cn(
-    'inline-flex items-center justify-center rounded-full border-2 px-6 py-2.5 text-center no-underline outline-0 transition-all duration-200 ease-in-out',
-        tone === 'dark'
-          ? 'border-black bg-black text-white hover:bg-white hover:text-black'
-          : 'border-white bg-white text-slate-900 hover:bg-transparent hover:text-white',
+    'inline-flex min-w-[280px] cursor-pointer items-center justify-center rounded-[18px] border px-5 py-4 text-center no-underline outline-0 transition-all duration-200 ease-in-out',
+    tone === 'dark'
+      ? 'border-neutral-400/80 bg-black text-white hover:bg-neutral-900'
+      : 'border-white bg-white text-slate-900 hover:bg-transparent hover:text-white',
     className,
   );
 
   const content = (
     <>
-      <span className="h-6 w-6 shrink-0">
+      <span className="h-11 w-11 shrink-0">
         {store === 'app-store' ? (
-          <AppStoreIcon className="h-6 w-6" />
+          <AppStoreIcon className="h-11 w-11" />
         ) : (
-          <GooglePlayIcon className="h-6 w-6" />
+          <GooglePlayIcon className="h-11 w-11" />
         )}
       </span>
       <span className="ml-4 flex flex-col items-start leading-none">
-        <span className="mb-1 text-xs leading-4">{copy.caption}</span>
-        <span className="font-semibold">{copy.name}</span>
+        <span className="mb-1 text-sm leading-5">{copy.caption}</span>
+        <span className="text-3xl font-semibold">{copy.name}</span>
       </span>
     </>
   );

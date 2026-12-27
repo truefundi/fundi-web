@@ -1,4 +1,4 @@
-import { mapBackendTechnician, type BackendTechnician } from '@/lib/api/adapters/technicians';
+﻿import { mapBackendTechnician, type BackendTechnician } from '@/lib/api/adapters/technicians';
 import type { PaginatedResponse, TechnicianQuery } from '@/types/api';
 import type { AccountStatus } from '@/types/customer';
 import type { ServiceExperience, Technician, TechnicianInput, TechnicianProfilePatch, VerificationStatus } from '@/types/technician';
@@ -129,11 +129,13 @@ export const techniciansApi = {
     );
   },
 
-  async reject(id: string, _reason?: string): Promise<Technician> {
+    async reject(id: string, reason?: string): Promise<Technician> {
+    const trimmedReason = reason?.trim();
     return readLive(
       unwrap(
         api.patch<BackendTechnician>(`/admin/technicians/${id}/verification-status`, {
           verificationStatus: 'REJECTED',
+          reason: trimmedReason ?? '',
         }),
       ),
     );
@@ -157,3 +159,5 @@ export const techniciansApi = {
     await unwrap(api.delete(`/admin/technicians/${id}`));
   },
 };
+
+

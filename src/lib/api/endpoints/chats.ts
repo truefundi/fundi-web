@@ -419,11 +419,19 @@ export const chatsApi = {
   },
 
   async getByJobId(jobId: string): Promise<Conversation | null> {
-    const negotiation = await unwrap<RawNegotiation | null>(
-      api.get(`/admin/conversations/by-job/${jobId}`),
-    );
-    if (!negotiation) return null;
-    return normalizeConversation(negotiation);
+    try {
+      const negotiation = await unwrap<RawNegotiation | null>(
+        api.get(`/admin/conversations/by-job/${jobId}`),
+      );
+      if (!negotiation) return null;
+      return normalizeConversation(negotiation);
+    } catch (err: unknown) {
+      const status =
+        (err as { status?: number; response?: { status?: number } })?.status ??
+        (err as { response?: { status?: number } })?.response?.status;
+      if (status === 404) return null;
+      throw err;
+    }
   },
 
   async getById(id: string, _userId?: string): Promise<Conversation> {

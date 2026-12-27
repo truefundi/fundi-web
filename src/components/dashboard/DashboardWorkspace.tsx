@@ -1,5 +1,8 @@
 ﻿"use client";
 
+import { useAuth } from "@/context/AuthContext";
+import type { PermissionKey } from "@/types/staff";
+
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import {
@@ -29,6 +32,10 @@ import {
   useDashboardSectionPrefetch,
 } from "@/hooks/useDashboard";
 import { useServices } from "@/hooks/useServices";
+import { useJobs } from "@/hooks/useJobs";
+import { useTechnicians } from "@/hooks/useTechnicians";
+import { useCustomers } from "@/hooks/useCustomers";
+import { useChats } from "@/hooks/useChats";
 import { formatRelative } from "@/lib/utils";
 import type {
   DashboardOverview,
@@ -373,7 +380,7 @@ function DonutChart({
               ))
             ) : (
               <li className="py-8 text-center text-sm text-slate-500">
-                {loading ? "Loading chart dataâ€¦" : "No data in this period."}
+                {loading ? "Loading chart data\u2026" : "No data in this period."}
               </li>
             )}
           </ul>
@@ -693,7 +700,7 @@ function ParetoChart({
                 const y = bottom - height;
                 const label =
                   row.label.length > 12
-                    ? `${row.label.slice(0, 11)}â€¦`
+                    ? `${row.label.slice(0, 11)}\u2026`
                     : row.label;
                 return (
                   <g key={row.label}>
@@ -1092,6 +1099,93 @@ function DataTable({
   );
 }
 
+const DASHBOARD_PERMISSIONS: PermissionKey[] = [
+  "dashboard.view",
+  "users.view",
+  "staff.view",
+  "technicians.view",
+  "jobs.view",
+  "payments.view",
+  "disputes.view",
+  "chat.view",
+  "ratings.view",
+  "broadcasts.view",
+  "conversations.view",
+  "documents.view",
+  "ads.view",
+  "audit.view",
+  "catalog.view",
+];
+function hasTrendPoints(series: unknown): boolean {
+  if (!Array.isArray(series)) return false;
+  return series.some((item) => {
+    if (!item || typeof item !== "object") return false;
+    const points = (item as { data?: Array<{ value?: number }>; points?: Array<{ value?: number }> }).data ?? (item as { points?: Array<{ value?: number }> }).points;
+    return Array.isArray(points) && points.some((pt) => Number(pt?.value ?? 0) > 0);
+  });
+}
+
+function buildDailyBucketSeries(
+  key: string,
+  label: string,
+  records: Array<{ createdAt?: string; updatedAt?: string; status?: string }>,
+  predicate?: (record: { status?: string }) => boolean,
+): DashboardTrendSeries {
+  const buckets = new Map<string, number>();
+  for (const rec of records) {
+    if (predicate && !predicate(rec)) continue;
+    const rawDate = rec.createdAt ?? rec.updatedAt;
+    const dt = rawDate ? new Date(rawDate) : new Date();
+    const bucket = Number.isNaN(dt.getTime()) ? "today" : dt.toISOString().slice(0, 10);
+    buckets.set(bucket, (buckets.get(bucket) ?? 0) + 1);
+  }
+  const data = Array.from(buckets.entries())
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([bucket, value]) => ({ bucket, label: bucket.slice(5), value }));
+  const [domain, metric = key] = key.split(".");
+  return { key, domain, metric, label, data } as DashboardTrendSeries;
+}
+
+function resolveTrendSeries<T extends DashboardTrendSeries[]>(
+  primary: T,
+  fallback: DashboardTrendSeries[],
+): T {
+  if (hasTrendPoints(primary)) return primary;
+  return (fallback.some((item) => hasTrendPoints([item])) ? fallback : primary) as T;
+}
+function unwrapFallbackList<T>(raw: unknown): { items: T[]; total: number } {
+  if (Array.isArray(raw)) return { items: raw as T[], total: raw.length };
+  if (!raw || typeof raw !== "object") return { items: [], total: 0 };
+  const obj = raw as Record<string, unknown>;
+  const nested = obj.data && typeof obj.data === "object" ? (obj.data as Record<string, unknown>) : undefined;
+  const altArray = Array.isArray(obj.conversations)
+    ? obj.conversations
+    : Array.isArray(obj.threads)
+      ? obj.threads
+      : nested && Array.isArray(nested.conversations)
+        ? nested.conversations
+        : undefined;
+  const items = Array.isArray(obj.items)
+    ? (obj.items as T[])
+    : Array.isArray(obj.data)
+      ? (obj.data as T[])
+      : Array.isArray(obj.results)
+        ? (obj.results as T[])
+        : altArray
+          ? (altArray as T[])
+          : nested && Array.isArray(nested.items)
+            ? (nested.items as T[])
+            : nested && Array.isArray(nested.data)
+              ? (nested.data as T[])
+              : [];
+  const total =
+    typeof obj.total === "number"
+      ? obj.total
+      : nested && typeof nested.total === "number"
+        ? nested.total
+        : items.length;
+  return { items, total };
+}
 export function DashboardWorkspace() {
   const today = new Date();
   const [section, setSection] = useState<DashboardSection>("overview");
@@ -1157,7 +1251,13 @@ export function DashboardWorkspace() {
 
   const query = queryState.query;
   const prefetchSection = useDashboardSectionPrefetch(query);
-  const analytics = useDashboardAnalytics(query, queryState.ready, section);
+  const { hasPermission } = useAuth();
+  const canLoadAnalytics = DASHBOARD_PERMISSIONS.every((perm) => hasPermission(perm));
+  const canViewTechnicians = hasPermission("technicians.view");
+  const canViewChats = hasPermission("chat.view") || hasPermission("conversations.view");
+  const canViewPayments = hasPermission("payments.view");
+  const visibleSections = SECTIONS.filter((item) => item.id !== "payments" || canViewPayments);
+  const analytics = useDashboardAnalytics(query, queryState.ready && canLoadAnalytics, section);
   const refreshableQueries = [
     analytics.overview,
     analytics.trends,
@@ -1174,7 +1274,85 @@ export function DashboardWorkspace() {
   const setFilter = (key: keyof typeof filters, value: string) =>
     setFilters((current) => ({ ...current, [key]: value }));
 
-  if (analytics.overview.isError) {
+  const canViewJobsFallback = hasPermission("jobs.view");
+  const canViewCustomersFallback = hasPermission("users.view");
+  const canViewTechsFallback = hasPermission("technicians.view") || hasPermission("technicians.approve");
+  const jobsFallbackQuery = useJobs({ page: 1, limit: 100 } as never, !canLoadAnalytics && canViewJobsFallback);
+  const techsFallbackQuery = useTechnicians({ page: 1, limit: 100 } as never, !canLoadAnalytics && canViewTechsFallback);
+  const customersFallbackQuery = useCustomers({ page: 1, limit: 100 } as never, !canLoadAnalytics && canViewCustomersFallback);
+  const chatsFallbackQuery = useChats({ page: 1, limit: 50 } as never, !canLoadAnalytics);
+    const jobsFallbackParsed = unwrapFallbackList<{ status?: string; serviceName?: string; serviceTitle?: string; serviceType?: string; category?: string | { name?: string }; service?: string | { name?: string; title?: string }; request?: { service?: string | { name?: string } }; categoryName?: string }>(jobsFallbackQuery.data);
+  const techsFallbackParsed = unwrapFallbackList<{ verificationStatus?: string }>(techsFallbackQuery.data);
+  const customersFallbackParsed = unwrapFallbackList<unknown>(customersFallbackQuery.data);
+  const chatsFallbackParsed = unwrapFallbackList<unknown>(chatsFallbackQuery.data);
+  const fallbackJobsItems = jobsFallbackParsed.items;
+  const fallbackTechsItems = techsFallbackParsed.items;
+  const fallbackCustomersItems = customersFallbackParsed.items;
+  const fallbackChatsItems = chatsFallbackParsed.items;
+  const fallbackJobsTotal = canViewJobsFallback ? jobsFallbackParsed.total : 0;
+  const fallbackJobsCompletedCount = canViewJobsFallback ? fallbackJobsItems.filter((j) => String(j.status).toUpperCase() === "COMPLETED").length : 0;
+  const fallbackTechsTotal = canViewTechsFallback ? techsFallbackParsed.total : 0;
+  const fallbackCustomersTotal = canViewCustomersFallback ? customersFallbackParsed.total : 0;
+  const fallbackChatsTotal = chatsFallbackParsed.total;
+  const fallbackJobStatusRows: CountRow[] = canViewJobsFallback
+    ? groupBy(fallbackJobsItems.map((j) => ({ status: String(j.status ?? "UNKNOWN"), count: 1 })), (row) => displayEnum(row.status))
+    : [];
+  const fallbackServiceRows: CountRow[] = canViewJobsFallback
+    ? groupBy(fallbackJobsItems.map((j) => {
+        const svcObj = typeof j.service === "object" && j.service ? j.service : undefined;
+        const catObj = typeof j.category === "object" && j.category ? j.category : undefined;
+        const reqSvc = typeof j.request?.service === "object" && j.request?.service ? j.request.service.name : j.request?.service;
+        const label = String(
+          svcObj?.name ??
+          svcObj?.title ??
+          (typeof j.service === "string" ? j.service : undefined) ??
+          j.serviceName ??
+          j.serviceTitle ??
+          j.serviceType ??
+          reqSvc ??
+          catObj?.name ??
+          (typeof j.category === "string" ? j.category : undefined) ??
+          j.categoryName ??
+          "General"
+        );
+        return { label, count: 1 };
+      }), (row) => row.label)
+    : [];
+  const fallbackTechVerificationRows: CountRow[] = canViewTechsFallback
+    ? groupBy(fallbackTechsItems.map((t) => ({ status: String(t.verificationStatus ?? "UNKNOWN"), count: 1 })), (row) => displayEnum(row.status))
+    : [];
+  const fallbackAccountRecords = [
+    ...(customersFallbackParsed.items as Array<{ createdAt?: string; updatedAt?: string }>),
+    ...(techsFallbackParsed.items as Array<{ createdAt?: string; updatedAt?: string }>),
+  ];
+  const fallbackJobRecords = jobsFallbackParsed.items as Array<{ createdAt?: string; updatedAt?: string; status?: string }>;
+  const fallbackChatRecords = chatsFallbackParsed.items as Array<{ createdAt?: string; updatedAt?: string; status?: string }>;
+  const fallbackPlatformTrendSeries: DashboardTrendSeries[] = [
+    buildDailyBucketSeries("users.new", "New accounts", fallbackAccountRecords),
+    buildDailyBucketSeries("jobs.created", "Jobs created", fallbackJobRecords),
+    buildDailyBucketSeries("jobs.completed", "Jobs completed", fallbackJobRecords, (r) => String(r.status ?? "").toUpperCase() === "COMPLETED"),
+  ];
+  const fallbackChatTrendSeries: DashboardTrendSeries[] = (() => {
+    const buckets = new Map<string, number>();
+    for (const raw of chatsFallbackParsed.items as Array<Record<string, unknown>>) {
+      const lastMsg = raw.lastMessage && typeof raw.lastMessage === "object" ? (raw.lastMessage as Record<string, unknown>) : undefined;
+      const rawDate = String(raw.lastMessageAt ?? raw.startedAt ?? raw.updatedAt ?? raw.updated_at ?? raw.createdAt ?? raw.created_at ?? lastMsg?.createdAt ?? "");
+      const dt = rawDate ? new Date(rawDate) : new Date();
+      const bucket = Number.isNaN(dt.getTime()) ? new Date().toISOString().slice(0, 10) : dt.toISOString().slice(0, 10);
+      const msgsLen = Array.isArray(raw.messages) ? raw.messages.length : undefined; const weight = Number(raw.messageCount ?? raw.messagesCount ?? raw.totalMessages ?? msgsLen ?? 1);
+      buckets.set(bucket, (buckets.get(bucket) ?? 0) + (Number.isFinite(weight) && weight > 0 ? weight : 1));
+    }
+    if (buckets.size === 0 && fallbackChatsTotal > 0) {
+      const today = new Date().toISOString().slice(0, 10);
+      buckets.set(today, fallbackChatsTotal);
+    }
+    const data = Array.from(buckets.entries())
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([bucket, value]) => ({ bucket, label: bucket.slice(5), value }));
+    return [{ key: "chat.messages", domain: "chat", metric: "messages", label: "Messages", data } as DashboardTrendSeries];
+  })();
+
+  if (canLoadAnalytics && analytics.overview.isError) {
     return (
       <Card>
         <ErrorState
@@ -1186,12 +1364,20 @@ export function DashboardWorkspace() {
     );
   }
 
-  const queryError = [
-    analytics.trends,
-    analytics.breakdowns,
-    ...(section === "quality" ? [analytics.topTechnicians] : []),
-    ...(section === "operations" ? [analytics.activity] : []),
-  ].find((result) => result.isError);
+  const queryError = canLoadAnalytics
+    ? [
+        analytics.trends,
+        analytics.breakdowns,
+        ...(section === "quality" ? [analytics.topTechnicians] : []),
+        ...(section === "operations" ? [analytics.activity] : []),
+      ].find((result) => result.isError)
+    : undefined;
+
+  const fallbackNewAccounts = Object.values((breakdowns?.users ?? {}) as Record<string, unknown>).reduce<number>((sum, entry) => Array.isArray(entry) ? sum + sumCounts(entry as Array<{ count: number }>) : sum, 0);
+  const fallbackJobsCreated = sumCounts(breakdowns?.jobs.statusRequestTypePriority ?? []);
+  const fallbackJobsCompleted = (breakdowns?.jobs.statusRequestTypePriority ?? [])
+    .filter((row) => String(row.status).toUpperCase() === "COMPLETED")
+    .reduce((sum, row) => sum + row.count, 0);
 
   const jobStatusRows = groupBy(
     breakdowns?.jobs.statusRequestTypePriority ?? [],
@@ -1233,43 +1419,45 @@ export function DashboardWorkspace() {
     overview: [
       {
         label: "New accounts",
-        value: overview?.users.newAccounts ?? "â€”",
+        value: overview?.users.newAccounts ?? (fallbackNewAccounts > 0 ? fallbackNewAccounts : ((fallbackCustomersTotal + fallbackTechsTotal) > 0 ? (fallbackCustomersTotal + fallbackTechsTotal) : "\u2014")),
         icon: Users,
         hint: compareHint(overview, "newAccounts"),
         href: "/admin/users",
       },
       {
         label: "Jobs created",
-        value: overview?.jobs.created ?? "â€”",
+        value: overview?.jobs.created ?? (fallbackJobsCreated > 0 ? fallbackJobsCreated : (fallbackJobsTotal > 0 ? fallbackJobsTotal : "\u2014")),
         icon: BriefcaseBusiness,
         hint: compareHint(overview, "jobsCreated"),
         href: "/admin/jobs",
       },
       {
         label: "Jobs completed",
-        value: overview?.jobs.completedInPeriod ?? "â€”",
+        value: overview?.jobs.completedInPeriod ?? (fallbackJobsCompleted > 0 ? fallbackJobsCompleted : (fallbackJobsCompletedCount > 0 ? fallbackJobsCompletedCount : "\u2014")),
         icon: BadgeCheck,
         hint: compareHint(overview, "jobsCompleted"),
         href: "/admin/jobs?group=completed",
       },
-      {
-        label: "Booking volume",
-        value: overview ? money(overview.payments.bookingAmount) : "â€”",
-        icon: Banknote,
-        hint: compareHint(overview, "bookingAmount"),
-        href: "/admin/payments",
-      },
+      ...(canViewPayments ? [
+        {
+          label: "Booking volume",
+          value: overview ? money(overview.payments.bookingAmount) : "",
+          icon: Banknote,
+          hint: compareHint(overview, "bookingAmount"),
+          href: "/admin/payments",
+        }
+      ] : []),
     ],
     jobs: [
       {
         label: "Jobs created",
-        value: overview?.jobs.created ?? "â€”",
+        value: overview?.jobs.created ?? (fallbackJobsCreated > 0 ? fallbackJobsCreated : (fallbackJobsTotal > 0 ? fallbackJobsTotal : "\u2014")),
         icon: BriefcaseBusiness,
         href: "/admin/jobs",
       },
       {
         label: "Completed",
-        value: overview?.jobs.completedInPeriod ?? "â€”",
+        value: overview?.jobs.completedInPeriod ?? (fallbackJobsCompleted > 0 ? fallbackJobsCompleted : (fallbackJobsCompletedCount > 0 ? fallbackJobsCompletedCount : "\u2014")),
         icon: BadgeCheck,
         href: "/admin/jobs?group=completed",
       },
@@ -1287,16 +1475,18 @@ export function DashboardWorkspace() {
       },
     ],
     payments: [
-      {
-        label: "Booking volume",
-        value: overview ? money(overview.payments.bookingAmount) : "â€”",
-        icon: Banknote,
-        hint: compareHint(overview, "bookingAmount"),
-        href: "/admin/payments",
-      },
+      ...(canViewPayments ? [
+        {
+          label: "Booking volume",
+          value: overview ? money(overview.payments.bookingAmount) : "\u2014",
+          icon: Banknote,
+          hint: compareHint(overview, "bookingAmount"),
+          href: "/admin/payments",
+        }
+      ] : []),
       {
         label: "Payments",
-        value: overview?.payments.count ?? "â€”",
+        value: overview?.payments.count ?? "\u2014",
         icon: CreditCard,
         href: "/admin/payments",
       },
@@ -1318,19 +1508,19 @@ export function DashboardWorkspace() {
     quality: [
       {
         label: "Average rating",
-        value: overview?.ratings.averageScore ?? "â€”",
+        value: overview?.ratings.averageScore ?? "\u2014",
         icon: Star,
         href: "/admin/ratings",
       },
       {
         label: "Ratings submitted",
-        value: overview?.ratings.count ?? "â€”",
+        value: overview?.ratings.count ?? "\u2014",
         icon: BadgeCheck,
         href: "/admin/ratings",
       },
       {
         label: "New technicians",
-        value: overview?.technicians.newProfiles ?? "â€”",
+        value: overview?.technicians.newProfiles ?? "\u2014",
         icon: Wrench,
         href: "/admin/technicians",
       },
@@ -1338,7 +1528,7 @@ export function DashboardWorkspace() {
         label: "Active services",
         value: overview
           ? sumCounts(overview.catalog.currentServices, true)
-          : "â€”",
+          : "",
         icon: PackageOpen,
         href: "/admin/categories",
       },
@@ -1358,19 +1548,19 @@ export function DashboardWorkspace() {
       },
       {
         label: "Unresolved disputes",
-        value: overview?.disputes.currentlyUnresolved ?? "â€”",
+        value: overview?.disputes.currentlyUnresolved ?? "\u2014",
         icon: ShieldAlert,
         href: "/admin/disputes",
       },
       {
         label: "Cancellation requests",
-        value: overview ? sumCounts(overview.cancellationRequests) : "â€”",
+        value: overview ? sumCounts(overview.cancellationRequests) : "",
         icon: ClipboardList,
         href: "/admin/jobs?group=cancelled",
       },
       {
         label: "Job offers",
-        value: overview ? sumCounts(overview.jobOffers) : "â€”",
+        value: overview ? sumCounts(overview.jobOffers) : "\u2014",
         icon: Activity,
         href: "/admin/jobs?group=matching",
       },
@@ -1604,7 +1794,7 @@ export function DashboardWorkspace() {
         role="tablist"
         aria-label="Dashboard sections"
       >
-        {SECTIONS.map(({ id, label, icon: Icon }) => (
+        {visibleSections.map(({ id, label, icon: Icon }) => (
           <button
             key={id}
             id={`dashboard-tab-${id}`}
@@ -1663,10 +1853,6 @@ export function DashboardWorkspace() {
               </p>
             )}
           </div>
-          <span className="inline-flex items-center gap-1.5 text-xs text-slate-500">
-            <ChartNoAxesCombined className="h-3.5 w-3.5" />
-            Auto-refreshes every minute
-          </span>
         </div>
 
         <section
@@ -1692,48 +1878,37 @@ export function DashboardWorkspace() {
             <TrendChart
               title="Platform activity"
               description="Accounts and job activity over the selected period"
-              series={filteredTrend([
-                "users.new",
-                "jobs.created",
-                "jobs.completed",
-              ])}
+              series={resolveTrendSeries(filteredTrend(["users.new", "jobs.created", "jobs.completed"]), fallbackPlatformTrendSeries)}
               interval={trends?.interval ?? "day"}
               loading={trendLoading}
             />
             <TrendChart
               title="Chat messages"
               description="Messages created over the selected period"
-              series={filteredTrend(["chat.messages"])}
+              series={resolveTrendSeries(filteredTrend(["chat.messages"]), fallbackChatTrendSeries)}
               interval={trends?.interval ?? "day"}
               loading={trendLoading}
             />
             <DonutChart
               title="Jobs by status"
               description="Distribution of job lifecycle states"
-              rows={breakdownLoading ? [] : jobStatusRows}
+              rows={breakdownLoading ? [] : (jobStatusRows.length ? jobStatusRows : fallbackJobStatusRows)}
               loading={breakdownLoading}
             />
             <BarChart
               title="Most requested services"
               description="Job demand by service category"
-              rows={categoryJobRows}
+              rows={categoryJobRows.length ? categoryJobRows : fallbackServiceRows}
               loading={breakdownLoading}
             />
-            <DonutChart
+            {canViewTechnicians && (<DonutChart
               title="Technician verification"
               description="Current technician profiles by verification status"
-              rows={(breakdowns?.technicians.verificationStatus ?? []).map(
-                (row) => ({
-                  label: displayEnum(
-                    String(row.verificationStatus ?? "Unknown"),
-                  ),
-                  value: row.count,
-                }),
-              )}
+              rows={((breakdowns?.technicians.verificationStatus?.length ?? 0) > 0 ? (breakdowns?.technicians.verificationStatus ?? []).map((row) => ({ label: displayEnum(String(row.verificationStatus ?? "Unknown")), value: row.count })) : fallbackTechVerificationRows)}
               loading={breakdownLoading}
-            />
+            />)}
           </div>
-          <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs">
+          {canViewChats && (<div className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h3 className="text-base font-semibold text-slate-900">Live conversations</h3>
@@ -1752,7 +1927,7 @@ export function DashboardWorkspace() {
               <div className="rounded-lg border border-slate-100 bg-slate-50 p-3">
                 <p className="text-xs font-medium text-slate-500">Total conversations</p>
                 <p className="mt-1 text-xl font-semibold text-slate-900">
-                  {sumCounts(overview?.conversations ?? [])}
+                  {(sumCounts(overview?.conversations ?? []) || fallbackChatsTotal)}
                 </p>
               </div>
               {(overview?.conversations ?? []).map((row, idx) => {
@@ -1771,8 +1946,10 @@ export function DashboardWorkspace() {
               })}
             </div>
           </div>
+          )}
         </div>
         )}
+
 
         {section === "jobs" && (
           <div className="space-y-6">
@@ -1787,7 +1964,7 @@ export function DashboardWorkspace() {
               <DonutChart
                 title="Job status mix"
                 description="Job counts broken down by lifecycle status"
-                rows={breakdownLoading ? [] : jobStatusRows}
+                rows={breakdownLoading ? [] : (jobStatusRows.length ? jobStatusRows : fallbackJobStatusRows)}
                 loading={breakdownLoading}
               />
             </div>
@@ -1795,13 +1972,13 @@ export function DashboardWorkspace() {
               <BarChart
                 title="Service demand"
                 description="Most requested categories in the selected period"
-                rows={categoryJobRows}
+                rows={categoryJobRows.length ? categoryJobRows : fallbackServiceRows}
                 loading={breakdownLoading}
               />
               <ParetoChart
                 title="Service demand Pareto"
                 description="Ranked job volume and cumulative share for the top service categories"
-                rows={categoryJobRows}
+                rows={categoryJobRows.length ? categoryJobRows : fallbackServiceRows}
                 loading={breakdownLoading}
               />
               <DataTable
@@ -1884,14 +2061,7 @@ export function DashboardWorkspace() {
               <DonutChart
                 title="Technician verification"
                 description="Current technician profiles by verification state"
-                rows={(breakdowns?.technicians.verificationStatus ?? []).map(
-                  (row) => ({
-                    label: displayEnum(
-                      String(row.verificationStatus ?? "Unknown"),
-                    ),
-                    value: row.count,
-                  }),
-                )}
+                rows={((breakdowns?.technicians.verificationStatus?.length ?? 0) > 0 ? (breakdowns?.technicians.verificationStatus ?? []).map((row) => ({ label: displayEnum(String(row.verificationStatus ?? "Unknown")), value: row.count })) : fallbackTechVerificationRows)}
                 loading={breakdownLoading}
               />
               <DataTable
@@ -1902,7 +2072,7 @@ export function DashboardWorkspace() {
                   technician.rank,
                   technician.fullName,
                   technician.completedJobs,
-                  technician.averageRating?.toFixed(2) ?? "â€”",
+                  technician.averageRating?.toFixed(2) ?? "\u2014",
                 ])}
                 emptyText="No completed jobs in this period."
                 loading={analytics.topTechnicians.isPending}
@@ -1978,7 +2148,7 @@ export function DashboardWorkspace() {
                 ) : (
                   <p className="px-6 py-10 text-center text-sm text-slate-500">
                     {analytics.activity.isPending
-                      ? "Loading recent activityâ€¦"
+                      ? "Loading recent activity\u2026"
                       : "No activity in this period."}
                   </p>
                 )}

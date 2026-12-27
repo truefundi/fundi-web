@@ -11,7 +11,7 @@ interface AttentionItem {
   label: string;
   detail: string;
   href: string;
-  /** Stat that supplies the count; items without one show "â€”" until jobs data exists. */
+  /** Stat that supplies the count; items without one show "" until jobs data exists. */
   stat?: keyof AdminStats;
 }
 
@@ -63,7 +63,7 @@ export function AttentionQueue() {
               {stat && isPending ? (
                 <span className="h-5 w-8 animate-pulse rounded bg-slate-200" aria-label="Loading" />
               ) : (
-                <span className="text-lg font-bold text-slate-900">{(stat && stats?.[stat]) ?? 'â€”'}</span>
+                <span className="text-lg font-bold text-slate-900">{(stat && stats?.[stat]) ?? ''}</span>
               )}
               <ChevronRight className="h-4 w-4 text-slate-400" aria-hidden />
             </Link>
