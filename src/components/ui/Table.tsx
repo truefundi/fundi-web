@@ -20,7 +20,7 @@ export function Table({
         className={cn(
           'w-full border-separate border-spacing-0 text-left text-sm',
           stickyFirstColumn &&
-            '[&_td:first-child]:sticky [&_td:first-child]:left-0 [&_td:first-child]:z-10 [&_td:first-child]:bg-white [&_th:first-child]:sticky [&_th:first-child]:left-0 [&_th:first-child]:z-20 [&_th:first-child]:bg-slate-50 [&_tbody_tr:hover>td:first-child]:bg-slate-50 [&_tbody_tr:focus>td:first-child]:bg-slate-50 [&_tbody_tr:hover>td:first-child]:shadow-[2px_0_0_0_rgba(0,0,0,0.02)]',
+            '[&_td:first-child]:sticky [&_td:first-child]:left-0 [&_td:first-child]:z-10 [&_td:first-child]:bg-white dark:[&_td:first-child]:bg-[#16181d] [&_th:first-child]:sticky [&_th:first-child]:left-0 [&_th:first-child]:z-20 [&_th:first-child]:bg-slate-50 dark:[&_th:first-child]:bg-[#0c0d0f] [&_tbody_tr:hover>td:first-child]:bg-slate-50 dark:[&_tbody_tr:hover>td:first-child]:bg-[#1e2128] [&_tbody_tr:focus>td:first-child]:bg-slate-50 dark:[&_tbody_tr:focus>td:first-child]:bg-[#1e2128] [&_tbody_tr:hover>td:first-child]:shadow-[2px_0_0_0_rgba(0,0,0,0.02)]',
         )}
         style={{ minWidth }}
       >

@@ -11,7 +11,18 @@ const itemClass = 'flex w-full items-center gap-2.5 px-4 py-2.5 text-sm text-sla
 export function UserMenu() {
   const { user, logout } = useAuth();
   // The auth API has no display name yet, so show "Admin" with the signed-in email.
-  const currentUser = { name: 'Admin', email: user?.email ?? '', initials: 'AD' };
+  const email = user?.email ?? '';
+  const localPart = email.split('@')[0]?.trim() ?? '';
+  const nameParts = localPart.split(/[._-]+/).filter(Boolean);
+  const displayName =
+    nameParts.length > 0
+      ? nameParts.map((part) => part.charAt(0).toUpperCase() + part.slice(1)).join(' ')
+      : 'Admin';
+  const initials =
+    nameParts.length >= 2
+      ? (nameParts[0][0] + nameParts[1][0]).toUpperCase()
+      : displayName.slice(0, 2).toUpperCase();
+  const currentUser = { name: displayName, email, initials };
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
 
