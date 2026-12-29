@@ -1,4 +1,4 @@
-'use client';
+﻿'use client';
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
@@ -40,7 +40,7 @@ import {
   useToast,
 } from '@/components/ui';
 import { useCancelJob, useDeleteJob, useJob } from '@/hooks/useJobs';
-import { useCreateJobRating } from '@/hooks/useRatings';
+import { useCreateJobRating, useJobRating } from '@/hooks/useRatings';
 import { chatsApi } from '@/lib/api/endpoints/chats';
 import { jobsApi } from '@/lib/api/endpoints/jobs';
 import { paymentsApi } from '@/lib/api/endpoints/payments';
@@ -118,11 +118,13 @@ function LifecycleProgress({
 }) {
   const completedThrough = getCompletedStepsCount(job, conversation);
   const activeStep = getActiveFourStep(completedThrough);
-  const isCompleted = String(job.status ?? '').toUpperCase() === 'COMPLETED';
   const [selectedStep, setSelectedStep] = useState<FourStepNumber | null>(null);
   const viewedStep = selectedStep ?? activeStep;
   const stepMeta =
     FOUR_STEPS.find((item) => item.step === viewedStep) ?? FOUR_STEPS[3];
+  const isCompleted = String(job?.status ?? '').toUpperCase() === 'COMPLETED';
+  const jobRatingQuery = useJobRating(job?.id ?? '', isCompleted);
+  const activeRating = job?.rating ?? jobRatingQuery.data ?? null;
 
   const stepSummary = (() => {
     if (viewedStep === 4 && isCompleted) {
@@ -226,12 +228,72 @@ function LifecycleProgress({
           <p className="mt-0.5 text-xs text-slate-600">{stepSummary}</p>
         </div>
 
-        {isCompleted && (
-          <div className="flex items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs font-medium text-amber-900">
-            <Lock className="h-4 w-4 shrink-0 text-amber-700" aria-hidden />
-            <span>This job is complete. Actions and chat are now read-only.</span>
-          </div>
-        )}
+{isCompleted && (
+  <Card>
+    <CardHeader
+      title="Job rating & feedback"
+      description={(() => {
+        const rec = activeRating as { submittedAt?: string | null; ratedAt?: string | null } | null;
+        const ts = rec?.submittedAt ?? rec?.ratedAt ?? null;
+        return ts ? `Submitted ${formatDate(ts)}` : `Submitted by ${job.customer.name}`;
+      })()}
+    />
+    <CardBody className="space-y-3 px-4 py-3">
+      {jobRatingQuery.isLoading && !activeRating ? (
+        <Spinner size="sm" />
+      ) : !activeRating ? (
+        <p className="text-sm text-slate-500">
+          No rating or feedback submitted for this completed job yet.
+        </p>
+      ) : (
+        <>
+          <p className="flex items-center gap-1.5 text-2xl font-bold text-slate-900">
+            <Star
+              className="h-6 w-6 fill-amber-400 text-amber-400"
+              aria-hidden
+            />
+            {activeRating.overall}/5
+          </p>
+          {activeRating.comment && (
+            <p className="text-sm italic text-slate-600">
+              &ldquo;{activeRating.comment}&rdquo;
+            </p>
+          )}
+          {activeRating && (
+            <details className="group border-t border-slate-100 pt-2">
+              <summary className="flex cursor-pointer list-none items-center justify-between gap-2 text-xs font-medium text-slate-500">
+                Rating breakdown
+                <ChevronDown
+                  className="h-4 w-4 transition-transform group-open:rotate-180"
+                  aria-hidden
+                />
+              </summary>
+              <div className="mt-2">
+                <Details
+                  rows={
+                    activeRating
+                      ? (
+                          [
+                            ['Quality', activeRating.quality],
+                            ['Professionalism', activeRating.professionalism],
+                            ['Arrival', activeRating.arrival],
+                            ['Communication', activeRating.communication],
+                            ['Value', activeRating.value],
+                          ] as [string, number | null | undefined][]
+                        )
+                          .filter((entry) => typeof entry[1] === 'number')
+                          .map(([label, score]) => [label, `/5`] as [string, React.ReactNode])
+                      : []
+                  }
+                />
+              </div>
+            </details>
+          )}
+        </>
+      )}
+    </CardBody>
+  </Card>
+)}
       </CardBody>
     </Card>
   );
@@ -281,7 +343,7 @@ function JobNegotiationCard({
               ? `Request sent to ${job.activeOffer.technicianName}. Waiting for them to accept; price negotiation will open after they accept.`
               : job.technician
                 ? 'The technician accepted the request. The negotiation is opening now.'
-                : 'No technician request is pending. Select “Present technician” to send one; negotiation will open after they accept.'}
+                : 'No technician request is pending. Select â€œPresent technicianâ€ to send one; negotiation will open after they accept.'}
           </p>
         ) : (
           <div className="space-y-1">
@@ -302,7 +364,7 @@ function JobNegotiationCard({
             {latestOffer && (
               <p className="text-sm text-slate-600">
                 Latest offer: {formatMoney(latestOffer.amount)}
-                {' · '}
+                {'  '}
                 {latestOffer.status.toLowerCase()}
               </p>
             )}
@@ -385,6 +447,9 @@ function ExceptionBanner({ job }: { job: Job }) {
 
 export function JobDetailView({ id }: { id: string }) {
   const { data: job, isError, error, refetch } = useJob(id, 20_000);
+  const isCompleted = String(job?.status ?? '').toUpperCase() === 'COMPLETED';
+  const jobRatingQuery = useJobRating(job?.id ?? '', isCompleted);
+  const activeRating = job?.rating ?? jobRatingQuery.data ?? null;
   const queryClient = useQueryClient();
   const negotiationQuery = useQuery({
     queryKey: ['admin', 'conversations', 'by-job', id],
@@ -481,7 +546,6 @@ export function JobDetailView({ id }: { id: string }) {
     );
   }
 
-  const isCompleted = String(job.status ?? '').toUpperCase() === 'COMPLETED';
   const split = visitFeeSplit(job, commissionRatePercent / 100);
   const bookingFeeTotal = split.fundi + split.technician;
   const fetchedPaymentMethod = extractPaymentMethodFromResponse(paymentQuery.data);
@@ -491,27 +555,6 @@ export function JobDetailView({ id }: { id: string }) {
   const visibleTimelineEvents = showAllTimeline
     ? job.events
     : job.events.slice(-3);
-  const ratingBreakdown = job.rating
-    ? job.rating.responses?.length
-      ? job.rating.responses.map(
-          (response) =>
-            [response.item, `${response.score}/5`] as [string, React.ReactNode],
-        )
-      : (
-          [
-            ['Quality', job.rating.quality],
-            ['Professionalism', job.rating.professionalism],
-            ['Arrival', job.rating.arrival],
-            ['Communication', job.rating.communication],
-            ['Value', job.rating.value],
-          ] as [string, number | null | undefined][]
-        )
-          .filter(([, score]) => typeof score === 'number')
-          .map(
-            ([label, score]) =>
-              [label, `${score}/5`] as [string, React.ReactNode],
-          )
-    : [];
 
   const handleRatingSubmit = async (payload: JobRatingSubmission) => {
     try {
@@ -622,7 +665,7 @@ export function JobDetailView({ id }: { id: string }) {
                 </Button>
               ) : negotiationQuery.isLoading ? (
                 <p className="text-sm text-slate-600">
-                  Checking the current job step…
+                  Checking the current job stepâ€¦
                 </p>
               ) : negotiationQuery.error ? (
                 <p className="text-sm text-rose-700" role="alert">
@@ -798,7 +841,7 @@ export function JobDetailView({ id }: { id: string }) {
                     &ldquo;{job.rating.comment}&rdquo;
                   </p>
                 )}
-                {ratingBreakdown.length > 0 && (
+                {activeRating && (
                   <details className="group border-t border-slate-100 pt-2">
                     <summary className="flex cursor-pointer list-none items-center justify-between gap-2 text-xs font-medium text-slate-500">
                       Rating breakdown
@@ -808,7 +851,23 @@ export function JobDetailView({ id }: { id: string }) {
                       />
                     </summary>
                     <div className="mt-2">
-                      <Details rows={ratingBreakdown} />
+                      <Details
+                  rows={
+                    activeRating
+                      ? (
+                          [
+                            ['Quality', activeRating.quality],
+                            ['Professionalism', activeRating.professionalism],
+                            ['Arrival', activeRating.arrival],
+                            ['Communication', activeRating.communication],
+                            ['Value', activeRating.value],
+                          ] as [string, number | null | undefined][]
+                        )
+                          .filter((entry) => typeof entry[1] === 'number')
+                          .map(([label, score]) => [label, `/5`] as [string, React.ReactNode])
+                      : []
+                  }
+                />
                     </div>
                   </details>
                 )}
@@ -873,7 +932,7 @@ export function JobDetailView({ id }: { id: string }) {
                     [
                       'Payment method',
                       paymentMethodLabel ??
-                        (paymentQuery.isLoading ? 'Loading…' : '—'),
+                        (paymentQuery.isLoading ? 'Loadingâ€¦' : ''),
                     ],
                   ]}
                 />
@@ -947,3 +1006,11 @@ export function JobDetailView({ id }: { id: string }) {
     </>
   );
 }
+
+
+
+
+
+
+
+

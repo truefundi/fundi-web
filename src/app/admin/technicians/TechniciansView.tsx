@@ -1,8 +1,8 @@
-'use client';
+﻿'use client';
 
-import { useEffect, useState } from 'react';
+import { useRef, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Ban, CircleCheck, Eye, FileX, HardHat, Pencil, Plus, Star, Trash2 } from 'lucide-react';
+import { Users, UserMinus, UserCheck, Ban, CircleCheck, Eye, FileX, HardHat, Pencil, Plus, Star, Trash2, Clock, BadgeCheck } from 'lucide-react';
 import { AccountStatusBadge } from '@/components/accounts/AccountStatus';
 import { EditTechnicianDrawer } from '@/components/technicians/EditTechnicianDrawer';
 import { VerificationBadge } from '@/components/technicians/VerificationBadge';
@@ -18,7 +18,6 @@ import {
   PageHeader,
   Pagination,
   SearchInput,
-  SegmentedTabs,
   Select,
   Table,
   TableSkeleton,
@@ -26,6 +25,7 @@ import {
   Th,
   Tr,
   useToast,
+  StatCard,
 } from '@/components/ui';
 import { SERVICE_CATEGORIES, type ServiceCategory } from '@/config/services';
 import { useAdminStats } from '@/hooks/useCustomers';
@@ -38,7 +38,7 @@ import {
 import { useDebouncedValue, useUrlFilters } from '@/hooks/useUrlFilters';
 import { DEFAULT_PAGE_SIZE } from '@/config/pagination';
 import { cn, formatDate } from '@/lib/utils';
-import { ACCOUNT_STATUSES, ACCOUNT_STATUS_LABEL, type AccountStatus } from '@/types/customer';
+import type { AccountStatus } from '@/types/customer';
 import type { Technician, VerificationStatus } from '@/types/technician';
 
 const FILTER_KEYS = ['search', 'verification', 'status', 'trade', 'available'] as const;
@@ -89,17 +89,48 @@ export function TechniciansView() {
     pageSize: DEFAULT_PAGE_SIZE,
   });
   const { data: stats } = useAdminStats();
-
-  const tabs: { value: Tab; label: string; count?: number }[] = [
-    { value: 'all', label: 'All' },
-    { value: 'pending', label: 'Pending review', count: stats?.pendingVerifications },
-    { value: 'verified', label: 'Verified' },
-    { value: 'rejected', label: 'Rejected' },
-    { value: 'not_submitted', label: 'Not submitted' },
-  ];
   const hasFilters = Boolean(values.search || verification || status || trade || availability);
-
-  return (
+  const totalTechniciansRef = useRef<number>(0);
+  if (!hasFilters && typeof data?.total === 'number') {
+    totalTechniciansRef.current = data.total;
+  }
+  const totalCount =
+    !hasFilters
+      ? (data?.total ?? 0)
+      : Math.max(totalTechniciansRef.current, data?.total ?? 0);
+  const allTechQuery = useTechnicians({ page: 1, pageSize: 200 }, hasFilters);
+  const countsCacheRef = useRef<{
+    active: number;
+    suspended: number;
+    inactive: number;
+    verified: number;
+  } | null>(null);
+  const techItems = data?.items ?? [];
+  const computedActive = !hasFilters
+    ? techItems.filter((t) => t.status === 'active').length
+    : (allTechQuery.data?.items?.filter((t) => t.status === 'active').length ?? countsCacheRef.current?.active ?? 0);
+  const computedSuspended = !hasFilters
+    ? techItems.filter((t) => t.status === 'suspended').length
+    : (allTechQuery.data?.items?.filter((t) => t.status === 'suspended').length ?? countsCacheRef.current?.suspended ?? 0);
+  const computedInactive = !hasFilters
+    ? techItems.filter((t) => t.status === 'inactive').length
+    : (allTechQuery.data?.items?.filter((t) => t.status === 'inactive').length ?? countsCacheRef.current?.inactive ?? 0);
+  const computedVerified = !hasFilters
+    ? techItems.filter((t) => t.verification?.status === 'verified').length
+    : (allTechQuery.data?.items?.filter((t) => t.verification?.status === 'verified').length ?? countsCacheRef.current?.verified ?? 0);
+  if (!hasFilters && data?.items) {
+    countsCacheRef.current = {
+      active: techItems.filter((t) => t.status === 'active').length,
+      suspended: techItems.filter((t) => t.status === 'suspended').length,
+      inactive: techItems.filter((t) => t.status === 'inactive').length,
+      verified: techItems.filter((t) => t.verification?.status === 'verified').length,
+    };
+  }
+  const activeCount = computedActive;
+  const suspendedCount = computedSuspended;
+  const inactiveCount = computedInactive;
+  const verifiedCount = computedVerified;
+return (
     <>
       <PageHeader
         title="Technicians"
@@ -111,13 +142,74 @@ export function TechniciansView() {
         }
       />
 
-      <div className="mb-4 space-y-3">
-        <SegmentedTabs
-          label="Verification status"
-          tabs={tabs}
-          value={verification ?? 'all'}
-          onChange={(tab) => setParams({ verification: tab === 'all' ? undefined : tab })}
-        />
+      <div className="mb-3 grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+        {(
+          [
+            {
+              key: 'all' as const,
+              label: 'Total technicians',
+              value: isLoading ? '\u2014' : totalCount,
+              icon: Users,
+              active: !status,
+              onSelect: () => setParams({ status: undefined }),
+            },
+            {
+              key: 'active' as const,
+              label: 'Active',
+              value: isLoading ? '—' : activeCount,
+              icon: UserCheck,
+              active: status === 'active',
+              onSelect: () => setParams({ verification: undefined, status: status === 'active' ? undefined : 'active' }),
+            },
+            {
+              key: 'suspended' as const,
+              label: 'Suspended',
+              value: isLoading ? '—' : suspendedCount,
+              icon: Ban,
+              active: status === 'suspended',
+              onSelect: () => setParams({ verification: undefined, status: status === 'suspended' ? undefined : 'suspended' }),
+            },
+            {
+              key: 'inactive' as const,
+              label: 'Inactive',
+              value: isLoading ? '—' : inactiveCount,
+              icon: UserMinus,
+              active: status === 'inactive',
+              onSelect: () => setParams({ verification: undefined, status: status === 'inactive' ? undefined : 'inactive' }),
+            },
+          {
+            key: 'pending' as const,
+            label: 'Pending',
+            value: isLoading ? '—' : (stats?.pendingVerifications ?? 0),
+            icon: Clock,
+            active: verification === 'pending',
+            onSelect: () => setParams({ status: undefined, verification: verification === 'pending' ? undefined : 'pending' }),
+          },
+          {
+            key: 'verified' as const,
+            label: 'Verified',
+            value: isLoading ? '\u2014' : verifiedCount,
+            icon: BadgeCheck,
+            active: verification === 'verified',
+            onSelect: () => setParams({ status: undefined, verification: verification === 'verified' ? undefined : 'verified' }),
+          },
+          ]
+        ).map((card) => (
+          <button
+            key={card.key}
+            type="button"
+            onClick={card.onSelect}
+            aria-pressed={card.active}
+            className={`group block w-full min-w-0 cursor-pointer rounded-xl text-left transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2 ${
+              card.active ? 'ring-1 ring-brand-500 bg-brand-50/30' : 'hover:ring-1 hover:ring-slate-300'
+            }`}
+          >
+            <StatCard label={card.label} value={card.value} icon={card.icon} />
+          </button>
+        ))}
+      </div>
+
+      <div className="mb-4 rounded-xl border border-slate-200/80 bg-white p-3 space-y-3">
         <div className="flex flex-col gap-3 md:flex-row">
           <SearchInput
             value={search}
@@ -140,14 +232,7 @@ export function TechniciansView() {
           </Select>
         </div>
         <div className="flex flex-col gap-3 xl:flex-row xl:gap-6">
-          <ChipGroup
-            label="Account"
-            options={ACCOUNT_STATUSES}
-            value={status}
-            onChange={(v) => setParams({ status: v })}
-            getLabel={(v) => ACCOUNT_STATUS_LABEL[v]}
-          />
-          <ChipGroup
+<ChipGroup
             label="Availability"
             options={AVAILABILITY}
             value={availability}
@@ -201,7 +286,7 @@ export function TechniciansView() {
                                   <span className="h-2 w-2 rounded-full bg-emerald-500 shrink-0" title="Online" />
                                 )}
                               </div>
-                              <p className="truncate text-xs text-slate-500">{t.trades.join(' · ')}</p>
+                              <p className="truncate text-xs text-slate-500">{t.trades.join(' ')}</p>
                             </div>
                           </div>
                         </Td>
@@ -218,7 +303,7 @@ export function TechniciansView() {
                               {t.rating.toFixed(1)}
                             </span>
                           ) : (
-                            <span className="text-slate-400">—</span>
+                            <span className="text-slate-400"></span>
                           )}
                         </Td>
                         <Td className="text-slate-600">{t.jobsCompleted}</Td>
@@ -340,3 +425,23 @@ export function TechniciansView() {
     </>
   );
 }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

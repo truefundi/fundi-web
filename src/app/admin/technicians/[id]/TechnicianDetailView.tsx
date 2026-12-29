@@ -1,9 +1,22 @@
-'use client';
+﻿'use client';
 
 import { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { ArrowLeft, Briefcase, Clock, MapPin, Pencil, Phone, ShieldCheck, Star, Trash2, UserX } from 'lucide-react';
+import { useQuery } from '@tanstack/react-query';
+import {
+  ArrowLeft,
+  Briefcase,
+  Coins,
+  MapPin,
+  Pencil,
+  Phone,
+  ShieldCheck,
+  Star,
+  Trash2,
+  UserX,
+  Wallet,
+} from 'lucide-react';
 import { AccountStatusAction, AccountStatusBadge } from '@/components/accounts/AccountStatus';
 import { EditTechnicianDrawer } from '@/components/technicians/EditTechnicianDrawer';
 import { TechnicianDocumentsPanel } from '@/components/technicians/TechnicianDocumentsPanel';
@@ -20,7 +33,14 @@ import {
   StatCard,
   useToast,
 } from '@/components/ui';
-import { useDeleteTechnician, useTechnician, useUpdateTechnicianStatus } from '@/hooks/useTechnicians';
+import { useTechnicianRatings } from '@/hooks/useRatings';
+import {
+  useDeleteTechnician,
+  useTechnician,
+  useUpdateTechnicianStatus,
+} from '@/hooks/useTechnicians';
+import { jobsApi } from '@/lib/api/endpoints/jobs';
+import { formatMoney } from '@/lib/jobs';
 import { formatDate, formatPhone, formatRelative } from '@/lib/utils';
 
 function BackLink() {
@@ -39,9 +59,14 @@ function Details({ rows }: { rows: [string, React.ReactNode][] }) {
   return (
     <dl className="divide-y divide-slate-100">
       {rows.map(([label, value]) => (
-        <div key={label} className="flex items-start justify-between gap-4 py-3 first:pt-0 last:pb-0">
+        <div
+          key={label}
+          className="flex items-start justify-between gap-4 py-3 first:pt-0 last:pb-0"
+        >
           <dt className="text-sm text-slate-500">{label}</dt>
-          <dd className="text-right text-sm font-medium text-slate-900">{value}</dd>
+          <dd className="text-right text-sm font-medium text-slate-900">
+            {value}
+          </dd>
         </div>
       ))}
     </dl>
@@ -49,7 +74,25 @@ function Details({ rows }: { rows: [string, React.ReactNode][] }) {
 }
 
 export function TechnicianDetailView({ id }: { id: string }) {
-  const { data: technician, isLoading, isError, error, refetch } = useTechnician(id);
+  const {
+    data: technician,
+    isLoading,
+    isError,
+    error,
+    refetch,
+  } = useTechnician(id);
+  const ratingsQuery = useTechnicianRatings(id);
+  const techJobsQuery = useQuery({
+    queryKey: ['technicians', id, 'jobs'],
+    queryFn: ({ signal }) =>
+      jobsApi.list(
+        { technicianId: id, limit: 200 } as Parameters<typeof jobsApi.list>[0],
+        signal,
+      ),
+    enabled: Boolean(id),
+    staleTime: 30_000,
+  });
+
   const updateStatus = useUpdateTechnicianStatus();
   const [editOpen, setEditOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
@@ -69,7 +112,8 @@ export function TechnicianDetailView({ id }: { id: string }) {
   }
 
   if (isError || !technician) {
-    const notFound = (error as { statusCode?: number } | null)?.statusCode === 404;
+    const notFound =
+      (error as { statusCode?: number } | null)?.statusCode === 404;
     return (
       <>
         <BackLink />
@@ -89,18 +133,56 @@ export function TechnicianDetailView({ id }: { id: string }) {
   }
 
   const trades = Array.isArray(technician.trades) ? technician.trades : [];
-  const tradesSummary = trades.length > 0 ? trades.join(' · ') : 'No trade specified';
+  const tradesSummary =
+    trades.length > 0 ? trades.join(' · ') : 'No trade specified';
   const tradesList = trades.length > 0 ? trades.join(', ') : '—';
+
+  const completedJobs = (techJobsQuery.data?.items ?? []).filter(
+    (job) => String(job.status ?? '').toUpperCase() === 'COMPLETED',
+  );
+
+  const systemIncome = completedJobs.reduce(
+    (sum, job) => sum + (Number(job.bookingFee) || 0),
+    0,
+  );
+
+  const technicianEarnings = completedJobs.reduce((sum, job) => {
+    const rawSettlement = (job as { settlementAmount?: number | null }).settlementAmount;
+    const agreed = rawSettlement ?? job.offeredAmount ?? 0;
+    return sum + (Number(agreed) || 0);
+  }, 0);
+
+  const combinedIncomeTotal = systemIncome + technicianEarnings;
+
+  const overallRatingDisplay =
+    ratingsQuery.data?.overallAverage != null
+      ? `${ratingsQuery.data.overallAverage.toFixed(1)} / 5`
+      : technician.jobsCompleted > 0 && technician.rating != null
+        ? `${technician.rating.toFixed(1)} / 5`
+        : '—';
+
+  const itemRows: [string, React.ReactNode][] = (
+    ratingsQuery.data?.byItem ?? []
+  ).map((item) => [
+    item.label,
+    `${item.average.toFixed(1)} / 5${item.count > 0 ? ` (${item.count})` : ''}`,
+  ]);
 
   return (
     <>
       <BackLink />
 
-      {/* Orange profile hero, as on the mobile profile screen */}
       <section className="flex flex-col gap-4 rounded-xl bg-brand-500 p-6 text-white shadow-sm sm:flex-row sm:items-center">
-        <Avatar name={technician.name || 'Technician'} src={technician.profilePictureUrl} size="lg" inverse />
+        <Avatar
+          name={technician.name || 'Technician'}
+          src={technician.profilePictureUrl}
+          size="lg"
+          inverse
+        />
         <div className="min-w-0 flex-1">
-          <p className="text-xs font-semibold uppercase tracking-wider text-brand-100">{tradesSummary}</p>
+          <p className="text-xs font-semibold uppercase tracking-wider text-brand-100">
+            {tradesSummary}
+          </p>
           <h1 className="mt-0.5 flex items-center gap-2 text-2xl font-bold tracking-tight">
             <span className="truncate">{technician.name || '—'}</span>
             {technician.verification?.status === 'verified' && (
@@ -117,12 +199,19 @@ export function TechnicianDetailView({ id }: { id: string }) {
               {technician.location || '—'}
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <span className={`h-2 w-2 rounded-full ${technician.isAvailable ? 'bg-white' : 'bg-white/40'}`} aria-hidden />
+              <span
+                className={`h-2 w-2 rounded-full ${technician.isAvailable ? 'bg-white' : 'bg-white/40'}`}
+                aria-hidden
+              />
               {technician.isAvailable ? 'Online' : 'Offline'}
             </span>
           </div>
         </div>
-        <Button variant="secondary" className="border-white" onClick={() => setEditOpen(true)}>
+        <Button
+          variant="secondary"
+          className="border-white"
+          onClick={() => setEditOpen(true)}
+        >
           <Pencil className="h-4 w-4" aria-hidden />
           Edit profile
         </Button>
@@ -130,16 +219,72 @@ export function TechnicianDetailView({ id }: { id: string }) {
 
       <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard
-          label="Rating"
-          value={technician.jobsCompleted > 0 && technician.rating != null ? technician.rating.toFixed(1) : '—'}
+          label="Avg rating (completed jobs)"
+          value={overallRatingDisplay}
           icon={Star}
         />
-        <StatCard label="Jobs completed" value={technician.jobsCompleted ?? 0} icon={Briefcase} />
-        <StatCard label="Experience" value={`${technician.yearsExperience ?? 0} yrs`} icon={Clock} />
+        <StatCard
+          label="Jobs completed"
+          value={completedJobs.length || (technician.jobsCompleted ?? 0)}
+          icon={Briefcase}
+        />
+        <StatCard
+          label="System income (booking fees)"
+          value={formatMoney(systemIncome)}
+          icon={Coins}
+        />
+        <StatCard
+          label="Technician & combined total"
+          value={formatMoney(combinedIncomeTotal)}
+          icon={Wallet}
+        />
       </div>
 
       <div className="mt-6 grid gap-6 lg:grid-cols-[1fr_380px]">
         <div className="space-y-6">
+          <Card>
+            <CardHeader
+              title="Performance & income summary"
+              description="Calculated across completed jobs, ratings per item, booking fees, and agreed amounts"
+            />
+            <CardBody className="space-y-5">
+              <Details
+                rows={[
+                  ['Overall average rating', overallRatingDisplay],
+                  [
+                    'Ratings recorded',
+                    ratingsQuery.data?.totalRatings ?? 0,
+                  ],
+                  ['System income (booking fees)', formatMoney(systemIncome)],
+                  [
+                    'Technician earnings (agreed amounts)',
+                    formatMoney(technicianEarnings),
+                  ],
+                  [
+                    'Combined total (system + technician)',
+                    formatMoney(combinedIncomeTotal),
+                  ],
+                  ['Experience', `${technician.yearsExperience ?? 0} yrs`],
+                ]}
+              />
+
+              <div className="border-t border-slate-100 pt-4">
+                <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">
+                  Average rating by criterion / item
+                </h3>
+                {ratingsQuery.isLoading ? (
+                  <Spinner size="sm" />
+                ) : itemRows.length === 0 ? (
+                  <p className="text-sm text-slate-500">
+                    No item-level rating averages available yet.
+                  </p>
+                ) : (
+                  <Details rows={itemRows} />
+                )}
+              </div>
+            </CardBody>
+          </Card>
+
           <Card>
             <CardHeader
               title="Profile"
@@ -157,7 +302,12 @@ export function TechnicianDetailView({ id }: { id: string }) {
                   ['Email', technician.email ?? '—'],
                   ['Location', technician.location || '—'],
                   ['Services', tradesList],
-                  ['Business type', technician.businessType === 'COMPANY' ? 'Company' : 'Individual'],
+                  [
+                    'Business type',
+                    technician.businessType === 'COMPANY'
+                      ? 'Company'
+                      : 'Individual',
+                  ],
                   ['Payment', technician.paymentMethod || '—'],
                   ['Joined', formatDate(technician.createdAt)],
                   ['Last active', formatRelative(technician.lastActiveAt)],
@@ -169,7 +319,10 @@ export function TechnicianDetailView({ id }: { id: string }) {
 
         <div className="space-y-6">
           <Card>
-            <CardHeader title="Account" action={<AccountStatusBadge status={technician.status} />} />
+            <CardHeader
+              title="Account"
+              action={<AccountStatusBadge status={technician.status} />}
+            />
             <CardBody className="space-y-4">
               <p className="text-sm text-slate-600">
                 {technician.status === 'active'
@@ -183,14 +336,22 @@ export function TechnicianDetailView({ id }: { id: string }) {
                 status={technician.status}
                 size="md"
                 loading={updateStatus.isPending}
-                onChange={(status) => updateStatus.mutateAsync({ id: technician.id, status })}
+                onChange={(status) =>
+                  updateStatus.mutateAsync({ id: technician.id, status })
+                }
               />
               <div className="border-t border-slate-100 pt-4">
-                <Button variant="ghost" className="text-red-600 hover:bg-red-50" onClick={() => setDeleteOpen(true)}>
+                <Button
+                  variant="ghost"
+                  className="text-red-600 hover:bg-red-50"
+                  onClick={() => setDeleteOpen(true)}
+                >
                   <Trash2 className="h-4 w-4" aria-hidden />
                   Delete technician
                 </Button>
-                <p className="mt-1 text-xs text-slate-500">Permanent. Only possible when they have no open jobs.</p>
+                <p className="mt-1 text-xs text-slate-500">
+                  Permanent. Only possible when they have no open jobs.
+                </p>
               </div>
             </CardBody>
           </Card>
@@ -201,7 +362,11 @@ export function TechnicianDetailView({ id }: { id: string }) {
         <TechnicianDocumentsPanel technician={technician} />
       </div>
 
-      <EditTechnicianDrawer technician={technician} open={editOpen} onClose={() => setEditOpen(false)} />
+      <EditTechnicianDrawer
+        technician={technician}
+        open={editOpen}
+        onClose={() => setEditOpen(false)}
+      />
       <ConfirmDialog
         open={deleteOpen}
         onClose={() => setDeleteOpen(false)}
@@ -217,7 +382,10 @@ export function TechnicianDetailView({ id }: { id: string }) {
               router.push('/admin/technicians');
             },
             onError: (err) => {
-              toast(err.message || 'Could not delete the technician', 'error');
+              toast(
+                err.message || 'Could not delete the technician',
+                'error',
+              );
               setDeleteOpen(false);
             },
           })
@@ -226,3 +394,4 @@ export function TechnicianDetailView({ id }: { id: string }) {
     </>
   );
 }
+

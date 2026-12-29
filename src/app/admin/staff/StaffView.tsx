@@ -22,9 +22,7 @@ import { UserFormDialog } from "@/components/users/UserFormDialog";
 import {
   Avatar,
   Button,
-  Card,
-  ChipGroup,
-  EmptyState,
+  Card,  EmptyState,
   ErrorState,
   Modal,
   PageHeader,
@@ -50,9 +48,7 @@ import { isProtectedSuperAdmin } from "@/hooks/useUsers";
 import { cn, formatPhone } from "@/lib/utils";
 import type { AccountStatus } from "@/types/customer";
 import {
-  ASSIGNABLE_PERMISSION_KEYS,
-  STAFF_ROLES,
-  STAFF_ROLE_LABELS,
+  ASSIGNABLE_PERMISSION_KEYS,  STAFF_ROLE_LABELS,
   isStaffRole,
   type StaffRole,
   type StaffSummary,
@@ -384,13 +380,6 @@ export function StaffView() {
             onChange={setSearch}
             placeholder="Search by name, phone or email"
             className="lg:w-96"
-          />
-          <ChipGroup
-            label="Role"
-            options={STAFF_ROLES}
-            value={role}
-            onChange={(value) => setParams({ role: value })}
-            getLabel={(value) => STAFF_ROLE_LABELS[value]}
           />
         </div>
         <p className="flex items-center gap-1.5 text-xs text-slate-500">

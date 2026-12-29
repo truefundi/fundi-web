@@ -172,7 +172,7 @@ export default function Verify2FAPage() {
         <ShieldCheck size={20} />
       </div>
 
-      <h1 className="mt-6 text-center text-2xl font-bold tracking-tight text-slate-900">
+      <h1 className="mt-3 text-center text-2xl font-bold tracking-tight text-slate-900">
         Verify Your Login
       </h1>
 
@@ -200,16 +200,15 @@ export default function Verify2FAPage() {
           )}
         </div>
       ) : authenticatorSetup ? (
-        <div className="mt-5 space-y-4 text-center">
+        <div className="mt-3 space-y-2.5 text-center">
           <p className="text-sm text-slate-600">
-            Set up your authenticator by scanning this QR code with Google
-            Authenticator or another compatible app.
+            Scan this QR code with your authenticator app.
           </p>
 
-          <div className="flex justify-center rounded-lg border border-slate-200 bg-white p-5 shadow-sm">
+          <div className="mx-auto flex w-fit justify-center rounded-lg border border-slate-200 bg-white p-2 shadow-sm">
             <QRCodeSVG
               value={authenticatorSetup.otpauthUri}
-              size={256}
+              size={160}
               level="M"
               includeMargin
               bgColor="#ffffff"
@@ -218,7 +217,7 @@ export default function Verify2FAPage() {
             />
           </div>
 
-          <div className="rounded-lg bg-slate-50 p-3 text-left">
+          <div className="rounded-lg bg-slate-50 px-3 py-2 text-left">
             <div className="flex items-center justify-between gap-3">
               <p className="text-xs font-semibold text-slate-600">
                 Manual setup key
@@ -234,7 +233,7 @@ export default function Verify2FAPage() {
               </button>
             </div>
 
-            <p className="mt-1 break-all font-mono text-sm text-slate-900">
+            <p className="mt-0.5 break-all font-mono text-xs text-slate-900">
               {authenticatorSetup.secret}
             </p>
 
@@ -246,9 +245,7 @@ export default function Verify2FAPage() {
           </div>
 
           <p className="text-xs text-slate-500">
-            Keep this page open while setting up your authenticator. If you are
-            viewing it on the same phone, choose manual setup in the app and
-            enter the key above. Then enter the six-digit code below.
+            Enter the 6-digit code from your app below.
           </p>
         </div>
       ) : (
@@ -258,7 +255,7 @@ export default function Verify2FAPage() {
         </p>
       )}
 
-      <div className="mt-4 flex justify-between gap-2">
+      <div className="mt-3 flex justify-center gap-2">
         {digits.map((digit, index) => (
           <input
             key={index}
@@ -274,7 +271,7 @@ export default function Verify2FAPage() {
             onKeyDown={(e) => handleKeyDown(index, e)}
             onPaste={handlePaste}
             aria-label={`Verification digit ${index + 1}`}
-            className="h-12 w-10 rounded-lg border border-slate-300 text-center text-lg font-semibold outline-none focus:border-amber-500 focus:ring-2 focus:ring-amber-100"
+            className="h-10 w-10 rounded-lg border border-slate-300 text-center text-base font-semibold outline-none focus:border-amber-500 focus:ring-2 focus:ring-amber-100"
           />
         ))}
       </div>
