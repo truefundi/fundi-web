@@ -86,7 +86,7 @@ export function AdsView() {
               <div className="p-5">
                 <h2 className="text-lg font-semibold text-slate-900">{ad.title}</h2>
                 <p className="mt-2 line-clamp-3 min-h-[4.5rem] text-sm leading-6 text-slate-600">{ad.description}</p>
-                <p className="mt-3 truncate text-xs text-slate-500">Product #{ad.productId} · /products/{ad.productId}</p>
+                <p className="mt-3 truncate text-xs text-slate-500">Destination · {ad.targetUrl || 'Not set'}</p>
                 <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-4">
                   <Button size="sm" variant="secondary" onClick={() => toggleActive(ad)}>
                     {ad.isActive ? 'Hide ad' : 'Show ad'}

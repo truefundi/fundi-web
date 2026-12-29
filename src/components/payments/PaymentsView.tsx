@@ -59,7 +59,7 @@ import {
   useUpdatePaymentProvider,
 } from '@/hooks/usePayments';
 import { useDebouncedSearch } from '@/hooks/useUrlFilters';
-import { useLogAdminAction, useUsers } from '@/hooks/useUsers';
+import { useUsers } from '@/hooks/useUsers';
 import type {
   BookingPayment,
   BookingPaymentStatus,
@@ -169,14 +169,7 @@ function getAssignedTechnicianName(payment: BookingPayment): string {
 export function PaymentsView() {
   const router = useRouter();
   const toast = useToast();
-  const { user, hasPermission } = useAuth();
-  const logAction = useLogAdminAction();
-
-  const actorId = user?.id ?? 'unknown';
-  const actorName = user?.fullName ?? 'Finance Officer';
-  const actorRole = ((user as { staffRole?: UserRole } | null)?.staffRole ??
-    user?.role ??
-    'ACCOUNTANT') as UserRole;
+  const { hasPermission } = useAuth();
 
   const [activeTab, setActiveTab] = useState<FinanceTab>('booking-fees');
 
@@ -322,15 +315,7 @@ export function PaymentsView() {
     extendPayment.mutate(
       { paymentId: payment.id, days },
       {
-        onSuccess: (updated) => {
-          logAction.mutate({
-            actorId,
-            actorName,
-            actorRole,
-            action: 'EXTENDED_BOOKING_PAYMENT',
-            target: `Transaction ${payment.externalPaymentId}`,
-            details: `Extended validity by ${days} days (new expiry: ${formatDate(updated.validUntil)})`,
-          });
+        onSuccess: () => {
           toast(
             `Extended ${payment.externalPaymentId} by ${days} days`,
             'success',
@@ -351,8 +336,6 @@ export function PaymentsView() {
     decision: 'APPROVED' | 'REJECTED',
   ) => {
     const trimmedNote = reviewNotes[claim.id]?.trim();
-    const methodLabel =
-      PAYMENT_METHOD_LABELS[claim.paymentMethod] ?? claim.paymentMethod;
 
     reviewClaim.mutate(
       {
@@ -362,17 +345,6 @@ export function PaymentsView() {
       },
       {
         onSuccess: () => {
-          logAction.mutate({
-            actorId,
-            actorName,
-            actorRole,
-            action:
-              decision === 'APPROVED'
-                ? 'APPROVED_PAYMENT_CLAIM'
-                : 'REJECTED_PAYMENT_CLAIM',
-            target: `Claim ${claim.id.slice(0, 8)} (${methodLabel}: ${claim.paymentNumber})`,
-            details: `${decision} claim of ${formatMoney(claim.amount)}${claim.transactionRef ? ` [Ref: ${claim.transactionRef}]` : ''}${trimmedNote ? ` — Note: ${trimmedNote}` : ''}`,
-          });
           toast(
             decision === 'APPROVED'
               ? 'Manual payment approved and booking payment issued'
@@ -409,14 +381,6 @@ export function PaymentsView() {
       },
       {
         onSuccess: (created) => {
-          logAction.mutate({
-            actorId,
-            actorName,
-            actorRole,
-            action: 'COMPLETED_JOB_PAYMENT_CREATED',
-            target: `Transaction ${created.externalPaymentId}`,
-            details: `Recorded completed payment for job ${trimmedJobId.slice(0, 8)} (${trimmedPhone})`,
-          });
           toast(
             `Recorded completed payment ${created.externalPaymentId}`,
             'success',
@@ -465,14 +429,6 @@ export function PaymentsView() {
       },
       {
         onSuccess: (updated) => {
-          logAction.mutate({
-            actorId,
-            actorName,
-            actorRole,
-            action: 'COMPLETED_JOB_PAYMENT_UPDATED',
-            target: `Transaction ${updated.externalPaymentId}`,
-            details: `Updated completed payment details for ${updated.id.slice(0, 8)}`,
-          });
           toast(`Updated payment ${updated.externalPaymentId}`, 'success');
           setEditingPaymentId(null);
         },
@@ -489,14 +445,6 @@ export function PaymentsView() {
   const handleDeleteCompleted = (payment: BookingPayment) => {
     deleteCompletedPayment.mutate(payment.id, {
       onSuccess: () => {
-        logAction.mutate({
-          actorId,
-          actorName,
-          actorRole,
-          action: 'COMPLETED_JOB_PAYMENT_DELETED',
-          target: `Transaction ${payment.externalPaymentId}`,
-          details: `Deleted completed payment (${formatMoney(payment.amount)})`,
-        });
         toast(
           `Deleted completed payment ${payment.externalPaymentId}`,
           'success',
@@ -509,17 +457,7 @@ export function PaymentsView() {
   };
 
   const handleDisbursePayout = (payment: BookingPayment) => {
-    const technicianName = getAssignedTechnicianName(payment);
     setPaidJobIds((prev) => ({ ...prev, [payment.id]: true }));
-
-    logAction.mutate({
-      actorId,
-      actorName,
-      actorRole,
-      action: 'DISBURSED_TECHNICIAN_PAYOUT',
-      target: `Transaction ${payment.externalPaymentId}`,
-      details: `Disbursed technician payout to ${technicianName} for ${payment.serviceCategory.name} (${formatMoney(payment.amount)})`,
-    });
 
     toast(`Payout recorded for ${payment.externalPaymentId}`, 'success');
   };
@@ -527,19 +465,9 @@ export function PaymentsView() {
   const handlePayStaff = (
     staffId: string,
     staffName: string,
-    roleLabel: string,
   ) => {
     const today = new Date().toISOString();
     setPaidStaffIds((prev) => ({ ...prev, [staffId]: today }));
-
-    logAction.mutate({
-      actorId,
-      actorName,
-      actorRole,
-      action: 'PAID_STAFF_SALARY',
-      target: `${staffName} (${roleLabel})`,
-      details: `Recorded monthly salary payment for ${staffName}`,
-    });
 
     toast(`Salary payment recorded for ${staffName}`, 'success');
   };
@@ -1371,7 +1299,6 @@ export function PaymentsView() {
                                 handlePayStaff(
                                   staffRecord.id,
                                   displayName,
-                                  roleLabel,
                                 )
                               }
                             >

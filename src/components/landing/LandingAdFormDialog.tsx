@@ -18,6 +18,7 @@ const EMPTY: FormValues = {
   imageAlt: '',
   status: 'Coming soon',
   callToAction: 'Learn more',
+  targetUrl: '',
   isActive: true,
 };
 
@@ -27,6 +28,13 @@ function validate(values: FormValues): Errors {
   if (values.description.trim().length < 5) errors.description = 'Enter a description of at least 5 characters.';
   if (!values.image.trim()) errors.image = 'Enter an image path or URL.';
   if (!values.callToAction.trim()) errors.callToAction = 'Enter the link text.';
+  try {
+    if (new URL(values.targetUrl).protocol !== 'https:') {
+      errors.targetUrl = 'Enter a valid HTTPS destination URL.';
+    }
+  } catch {
+    errors.targetUrl = 'Enter a valid HTTPS destination URL.';
+  }
   return errors;
 }
 
@@ -41,7 +49,7 @@ export function LandingAdFormDialog({
 }) {
   const id = useId();
   const toast = useToast();
-  const { saveAd, nextProductId } = useLandingAds();
+  const { saveAd } = useLandingAds();
   const [values, setValues] = useState<FormValues>(EMPTY);
   const [touched, setTouched] = useState(false);
   const [saveError, setSaveError] = useState('');
@@ -55,6 +63,7 @@ export function LandingAdFormDialog({
       imageAlt: `${ad.title} promotional image`,
       status: ad.status,
       callToAction: ad.callToAction,
+      targetUrl: ad.targetUrl,
       isActive: ad.isActive,
     } : EMPTY);
     setTouched(false);
@@ -129,9 +138,6 @@ export function LandingAdFormDialog({
       }
     >
       <form id={`${id}-form`} onSubmit={save} className="space-y-4">
-        <p className="rounded-lg bg-brand-50 px-3 py-2 text-sm text-brand-900">
-          Product number and link are assigned automatically: <span className="font-semibold">/products/{ad?.productId ?? nextProductId}</span>
-        </p>
         <Field label="Title" htmlFor={`${id}-title`} error={errors.title}>
           <Input
             id={`${id}-title`}
@@ -198,6 +204,21 @@ export function LandingAdFormDialog({
             maxLength={40}
             placeholder="Learn more"
             invalid={Boolean(errors.callToAction)}
+          />
+        </Field>
+        <Field
+          label="Destination URL"
+          htmlFor={`${id}-target-url`}
+          hint="Enter the HTTPS page visitors should open."
+          error={errors.targetUrl}
+        >
+          <Input
+            id={`${id}-target-url`}
+            type="url"
+            value={values.targetUrl}
+            onChange={(event) => set('targetUrl', event.target.value)}
+            placeholder="https://example.com"
+            invalid={Boolean(errors.targetUrl)}
           />
         </Field>
         <label className="flex items-start gap-3 rounded-lg border border-slate-200 p-3">

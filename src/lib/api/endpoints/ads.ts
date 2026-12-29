@@ -2,13 +2,28 @@ import { env } from '@/config/env';
 import { api, unwrap } from '../client';
 import type { LandingAd, LandingAdInput } from '@/types/landing-ad';
 
-type BackendAd = Omit<LandingAd, 'image'> & { imageUrl: string | null; isLive: boolean };
+type BackendAd = Omit<LandingAd, 'image' | 'targetUrl'> & {
+  imageUrl: string | null;
+  isLive: boolean;
+  targetUrl: string | null;
+};
 function mapAd(ad: BackendAd): LandingAd {
   let image = ad.imageUrl || '/images/technician.jpg';
   if (image.startsWith('/api/v1/') && env.apiUrl !== '/api/v1') {
     image = `${env.apiUrl.replace(/\/$/, '')}${image.slice('/api/v1'.length)}`;
   }
-  return { ...ad, image, imageAlt: ad.imageAlt || ad.title, productId: ad.productId ?? 0 };
+  return {
+    id: ad.id,
+    productId: ad.productId,
+    title: ad.title,
+    description: ad.description,
+    image,
+    imageAlt: ad.imageAlt || ad.title,
+    status: ad.status,
+    callToAction: ad.callToAction,
+    targetUrl: ad.targetUrl ?? '',
+    isActive: ad.isActive,
+  };
 }
 
 export const adsApi = {
@@ -26,10 +41,11 @@ export const adsApi = {
     }));
     return response.map(mapAd);
   },
-  async save(input: LandingAdInput, productId: number, id?: string): Promise<LandingAd> {
+  async save(input: LandingAdInput, id?: string): Promise<LandingAd> {
     const payload = {
-      productId, title: input.title, description: input.description,
+      title: input.title, description: input.description,
       imageAlt: input.imageAlt, callToAction: input.callToAction,
+      targetUrl: input.targetUrl,
       badge: input.status === 'Live' ? 'LIVE' : 'COMING_SOON',
       placement: 'LANDING_PRODUCT', isActive: input.isActive,
       ...( /^https?:\/\//.test(input.image) ? { imageUrl: input.image } : {}),

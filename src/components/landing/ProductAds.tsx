@@ -50,12 +50,14 @@ export function ProductAds() {
                 <p className="mt-3 max-w-prose text-base leading-7 text-white [text-shadow:0_1px_4px_rgb(0_0_0_/_80%)]">
                   {ad.description}
                 </p>
-                <Link
-                  href={`/products/${ad.productId}`}
-                  className="mt-6 inline-flex items-center justify-between border-t border-white/25 pt-4 text-sm font-semibold text-brand-300 transition-colors hover:text-brand-200"
-                >
-                  {ad.callToAction} <ArrowUpRight className="h-4 w-4" aria-hidden />
-                </Link>
+                {ad.targetUrl && (
+                  <Link
+                    href={ad.targetUrl}
+                    className="mt-6 inline-flex items-center justify-between border-t border-white/25 pt-4 text-sm font-semibold text-brand-300 transition-colors hover:text-brand-200"
+                  >
+                    {ad.callToAction} <ArrowUpRight className="h-4 w-4" aria-hidden />
+                  </Link>
+                )}
               </div>
             </article>
           ))}

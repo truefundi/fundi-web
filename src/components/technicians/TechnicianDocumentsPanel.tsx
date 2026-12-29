@@ -75,13 +75,13 @@ function getEffectiveStatus(doc: TechnicianDocumentRecord): DocumentReviewStatus
 }
 
   const docList = documents.data ?? [];
-  const allDocumentsApproved =
-    docList.length > 0 && docList.every((doc) => getEffectiveStatus(doc) === 'ACCEPTED');
   const checklistItems = checklist.data?.items ?? [];
   const profilePictureUploaded =
     checklist.data?.hasProfilePicture ?? Boolean(technician.profilePictureUrl);
-  const missingChecklistItems = checklistItems.filter((item) => !item.satisfied);
-  const approvalReady = allDocumentsApproved && Boolean(checklist.data?.complete);
+  const missingChecklistItems = checklistItems.filter(
+    (item) => item.required && !item.satisfied,
+  );
+  const approvalReady = Boolean(checklist.data?.complete);
 
   useEffect(() => {
     if (!profilePictureUploaded) return;
@@ -332,19 +332,16 @@ function getEffectiveStatus(doc: TechnicianDocumentRecord): DocumentReviewStatus
                 </Button>
               </div>
             ) : (
-              <div className="rounded-lg border border-dashed border-amber-300 bg-amber-50 p-4">
+              <div className="rounded-lg border border-dashed border-slate-200 bg-slate-50 p-4">
                 <div className="flex items-center justify-between gap-3">
                   <div>
                     <p className="text-sm font-semibold text-slate-900">
                       Profile picture <span className="font-normal text-slate-500"> {technicianName}</span>
                     </p>
-                    <p className="text-xs text-amber-700">
-                      Optional. Upload it from Edit profile at the top of the page.
+                    <p className="text-xs text-slate-500">
+                      Not provided. Profile pictures are optional.
                     </p>
                   </div>
-                  <span className="rounded-md bg-white px-3 py-2 text-sm font-medium text-amber-700">
-                    Missing
-                  </span>
                 </div>
               </div>
             )}
@@ -442,23 +439,6 @@ function getEffectiveStatus(doc: TechnicianDocumentRecord): DocumentReviewStatus
               </div>
             )}
 
-            {!docList.some((item) => item.type === 'CERTIFICATE') && (
-              <div className="rounded-lg border border-dashed border-amber-300 bg-amber-50 p-4">
-                <div className="flex items-center justify-between gap-3">
-                  <div>
-                    <p className="text-sm font-semibold text-slate-900">
-                      Certificate 1 <span className="font-normal text-slate-500"> {technicianName}</span>
-                    </p>
-                    <p className="text-xs text-amber-700">
-                      Not submitted yet. Upload it from Edit profile.
-                    </p>
-                  </div>
-                  <span className="rounded-md bg-white px-3 py-2 text-sm font-medium text-amber-700">
-                    Missing
-                  </span>
-                </div>
-              </div>
-            )}
           </div>
         ) : (
           <p className="text-sm text-slate-500">No documents have been submitted.</p>
