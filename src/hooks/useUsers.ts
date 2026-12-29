@@ -7,7 +7,7 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { customersApi, techniciansApi, usersApi } from "@/lib/api";
-import { api } from "@/lib/api/client";
+import { api, unwrap } from "@/lib/api/client";
 import { dashboardKeys } from "@/hooks/useDashboard";
 import type { UserQuery } from "@/types/api";
 import type { AccountStatus } from "@/types/customer";
@@ -16,7 +16,6 @@ import { STAFF_ROLES, type StaffRole, type UserRole } from "@/types/user";
 export const userKeys = {
   all: ["users"] as const,
   list: (query: UserQuery) => ["users", "list", query] as const,
-  auditLogs: ["audit-logs"] as const,
 };
 
 const SUPER_ADMIN_EMAIL = "superadmin@fundi.rw";
@@ -104,13 +103,19 @@ function resolveSystemUserRole(raw: {
   return (raw.staffRole ?? raw.role ?? "CUSTOMER") as UserRole;
 }
 
+function rolesForQuery(query: UserQuery): UserRole[] | undefined {
+  if (query.roles) return query.roles;
+  if (query.role && query.role !== "ADMIN") return [query.role];
+  return undefined;
+}
+
 function matchesQuery(
   item: ManagedStaffRecord,
   query: UserQuery,
-  isStaffSubRole?: UserRole | boolean,
 ): boolean {
-  if (typeof isStaffSubRole === "string" && isStaffSubRole !== "ADMIN") {
-    if (item.role !== isStaffSubRole) return false;
+  const roles = rolesForQuery(query);
+  if (roles && !roles.includes(item.role)) {
+    return false;
   }
 
   if (query.status && item.status !== query.status) {
@@ -201,8 +206,9 @@ export function useUsers(query: UserQuery, enabled = true) {
 
       let combined = Array.from(mergedById.values());
 
-      if (isStaffSubRole && query.role !== "ADMIN") {
-        combined = combined.filter((user) => user.role === query.role);
+      const roles = rolesForQuery(query);
+      if (roles) {
+        combined = combined.filter((user) => roles.includes(user.role));
       }
 
       if (query.status) {
@@ -220,7 +226,7 @@ export function useUsers(query: UserQuery, enabled = true) {
         (item) =>
           !deletedIds.has(item.id) &&
           !baseItems.some((b) => b.id === item.id) &&
-          matchesQuery(item, query, isStaffSubRole ? query.role : false),
+          matchesQuery(item, query),
       ).length;
 
       return {
@@ -398,7 +404,6 @@ export function useDeleteUser() {
 
 export function useUpdateUserStatus() {
   const queryClient = useQueryClient();
-  const logAction = useLogAdminAction();
 
   return useMutation({
     mutationFn: async ({
@@ -410,63 +415,23 @@ export function useUpdateUserStatus() {
       role: UserRole;
       status: AccountStatus;
     }) => {
+      const updated =
+        role === "CUSTOMER"
+          ? await customersApi.updateStatus(id, status)
+          : role === "TECHNICIAN"
+            ? await techniciansApi.updateStatus(id, status)
+            : await unwrap(api.patch(`/users/${id}/status`, { status }));
+
       const map = readLocalStaffMap();
       if (map[id]) {
         map[id] = { ...map[id], status };
         writeLocalStaffMap(map);
       }
 
-      if (role === "CUSTOMER") return customersApi.updateStatus(id, status);
-      if (role === "TECHNICIAN") return techniciansApi.updateStatus(id, status);
-
-      // For staff/admin roles when backend status endpoint isn't wired, persist locally
-      try {
-        const { data } = await api.patch(`/users/${id}/status`, { status });
-        return data;
-      } catch {
-        return { id, status };
-      }
-    },
-    onSuccess: (_updatedUser, variables) => {
-      logAction.mutate({
-        actorId: "current-admin-id",
-        actorName: "Current Admin Name",
-        actorRole: "ADMIN",
-        action: "CHANGED_USER_STATUS",
-        target: `${variables.role} #${variables.id}`,
-        details: `Set status to ${variables.status}`,
-      });
-
-      queryClient.invalidateQueries({ queryKey: userKeys.all });
-    },
-  });
-}
-
-export type AuditLogPayload = {
-  actorId: string;
-  actorName: string;
-  actorRole: UserRole;
-  action: string;
-  target: string;
-  details: string;
-};
-
-export function useLogAdminAction() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: async (entry: AuditLogPayload) => {
-      try {
-        const { data } = await api.post("/audit-logs", {
-          ...entry,
-          timestamp: new Date().toISOString(),
-        });
-        return data;
-      } catch {
-        return entry;
-      }
+      return updated;
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: userKeys.auditLogs });
+      queryClient.invalidateQueries({ queryKey: userKeys.all });
     },
   });
 }

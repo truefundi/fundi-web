@@ -69,6 +69,7 @@ export interface JobStats {
 
 export interface UserQuery extends ListQuery {
   role?: UserRole;
+  roles?: UserRole[];
 }
 
 export interface AdminStats {

@@ -1,5 +1,6 @@
 export { api, ApiError, request, unwrap } from './client';
 export type { RequestOptions } from './client';
+export { auditLogsApi } from './endpoints/audit-logs';
 export { broadcastsApi } from './endpoints/broadcasts';
 export { companiesApi } from './endpoints/companies';
 export { chatsApi } from './endpoints/chats';

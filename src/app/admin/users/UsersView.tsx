@@ -1,16 +1,14 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Plus, Users, ShieldCheck, UserCheck, Wrench } from "lucide-react";
-import { USER_ROLES, USER_ROLE_LABELS, type UserRole } from "@/types/user";
+import { Users, UserCheck, Wrench } from "lucide-react";
+import { USER_ROLE_LABELS, type UserRole } from "@/types/user";
 import {
   AccountStatusAction,
   AccountStatusBadge,
 } from "@/components/accounts/AccountStatus";
-import { UserFormDialog } from "@/components/users/UserFormDialog";
 import {
   Avatar,
-  Button,
   Card,
   ChipGroup,
   EmptyState,
@@ -35,17 +33,11 @@ import {
 } from "@/types/customer";
 
 const FILTER_KEYS = ["search", "role", "status"] as const;
-const STAFF_ROLES: UserRole[] = [
-  "SUPER_ADMIN",
-  "ADMIN",
-  "ACCOUNTANT",
-  "SUPPORT",
-];
+const USER_DIRECTORY_ROLES = ["CUSTOMER", "TECHNICIAN"] as const;
 
 export function UsersView() {
   const { values, page, setParams } = useUrlFilters(FILTER_KEYS);
   const [search, setSearch] = useState(values.search ?? "");
-  const [isAddUserOpen, setIsAddUserOpen] = useState(false);
   const debouncedSearch = useDebouncedValue(search);
 
   useEffect(() => {
@@ -53,7 +45,9 @@ export function UsersView() {
       setParams({ search: debouncedSearch });
   }, [debouncedSearch, values.search, setParams]);
 
-  const role = USER_ROLES.find((candidate) => candidate === values.role);
+  const role = USER_DIRECTORY_ROLES.find(
+    (candidate) => candidate === values.role,
+  );
   const status = ACCOUNT_STATUSES.find(
     (candidate) => candidate === values.status,
   );
@@ -61,6 +55,7 @@ export function UsersView() {
   const { data, isLoading, isError, error, refetch, isFetching } = useUsers({
     search: values.search,
     role,
+    roles: role ? undefined : [...USER_DIRECTORY_ROLES],
     status,
     page,
     pageSize: DEFAULT_PAGE_SIZE,
@@ -69,24 +64,16 @@ export function UsersView() {
   const hasFilters = Boolean(values.search || role || status);
 
   const items = data?.items ?? [];
-  const activePage = data?.page ?? page;
-  const activePageSize = data?.pageSize ?? DEFAULT_PAGE_SIZE;
 
   return (
     <>
       <PageHeader
         title="Users Directory"
-        description="View and manage all system user accounts, customers, technicians, and staff."
-        actions={
-          <Button onClick={() => setIsAddUserOpen(true)}>
-            <Plus className="h-4 w-4 mr-2" />
-            Add user
-          </Button>
-        }
+        description="View and manage customer and technician accounts."
       />
 
       {/* Responsive Summary Cards Grid */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4 mb-6">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 mb-6">
         <Card className="p-4 flex items-center justify-between">
           <div>
             <p className="text-xs font-medium uppercase tracking-wider text-slate-500">
@@ -109,7 +96,7 @@ export function UsersView() {
             <p className="mt-1 text-2xl font-semibold text-slate-900">
               {isLoading
                 ? "..."
-                : items.filter((u) => u.role === "CUSTOMER").length}
+                : items.filter((user) => user.role === "CUSTOMER").length}
             </p>
           </div>
           <div className="rounded-xl bg-blue-50 p-3 text-blue-600">
@@ -125,7 +112,7 @@ export function UsersView() {
             <p className="mt-1 text-2xl font-semibold text-slate-900">
               {isLoading
                 ? "..."
-                : items.filter((u) => u.role === "TECHNICIAN").length}
+                : items.filter((user) => user.role === "TECHNICIAN").length}
             </p>
           </div>
           <div className="rounded-xl bg-amber-50 p-3 text-amber-600">
@@ -133,29 +120,12 @@ export function UsersView() {
           </div>
         </Card>
 
-        <Card className="p-4 flex items-center justify-between">
-          <div>
-            <p className="text-xs font-medium uppercase tracking-wider text-slate-500">
-              All Staff
-            </p>
-            <p className="mt-1 text-2xl font-semibold text-slate-900">
-              {isLoading
-                ? "..."
-                : items.filter((u) =>
-                    STAFF_ROLES.includes(u.role as UserRole),
-                  ).length}
-            </p>
-          </div>
-          <div className="rounded-xl bg-purple-50 p-3 text-purple-600">
-            <ShieldCheck className="h-6 w-6" />
-          </div>
-        </Card>
       </div>
 
       <div className="mb-4 space-y-3">
         <ChipGroup
           label="Role"
-          options={USER_ROLES}
+          options={USER_DIRECTORY_ROLES}
           value={role}
           onChange={(value) => setParams({ role: value })}
           getLabel={(value) => USER_ROLE_LABELS[value as UserRole] ?? value}
@@ -210,11 +180,15 @@ export function UsersView() {
                 </tr>
               </thead>
               <tbody>
-                {isLoading || !data ? (
+                {isLoading ? (
                   <TableSkeleton columns={7} />
                 ) : (
                   items.map((user, index) => {
-                    const rowNumber = (activePage - 1) * activePageSize + index + 1;
+                    const rowNumber =
+                      ((data?.page ?? page) - 1) *
+                        (data?.pageSize ?? DEFAULT_PAGE_SIZE) +
+                      index +
+                      1;
 
                     return (
                       <Tr key={`${user.role}-${user.id}`}>
@@ -279,11 +253,6 @@ export function UsersView() {
           </>
         )}
       </Card>
-
-      <UserFormDialog
-        open={isAddUserOpen}
-        onClose={() => setIsAddUserOpen(false)}
-      />
     </>
   );
 }

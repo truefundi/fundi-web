@@ -22,6 +22,7 @@ export interface VerificationChecklistItem {
   label: string;
   satisfied: boolean;
   detail: string;
+  required: boolean;
 }
 
 export interface VerificationChecklistResponse {

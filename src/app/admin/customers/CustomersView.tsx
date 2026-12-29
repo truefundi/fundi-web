@@ -307,6 +307,7 @@ export function CustomersView() {
                   <Th>Customer</Th>
                   <Th>Contact</Th>
                   <Th>Jobs requested</Th>
+                  <Th>Status</Th>
                   <Th>Joined</Th>
                   <Th className="text-right">Actions</Th>
                 </tr>

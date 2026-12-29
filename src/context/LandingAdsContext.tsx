@@ -15,7 +15,6 @@ import type { LandingAd, LandingAdInput } from '@/types/landing-ad';
 
 interface LandingAdsContextValue {
   ads: LandingAd[];
-  nextProductId: number;
   isLoaded: boolean;
   storageError: string | null;
   saveAd: (input: LandingAdInput, id?: string) => Promise<LandingAd>;
@@ -31,7 +30,6 @@ export function LandingAdsProvider({ children }: { children: React.ReactNode }) 
   const isAdmin = pathname.startsWith('/admin');
   const shouldLoad = pathname === '/' || pathname.startsWith('/products/') || pathname === '/admin/ads';
   const [ads, setAds] = useState<LandingAd[]>([]);
-  const [nextProductId, setNextProductId] = useState(1);
   const [isLoaded, setIsLoaded] = useState(false);
   const [storageError, setStorageError] = useState<string | null>(null);
   const [consumers, setConsumers] = useState(0);
@@ -68,7 +66,6 @@ export function LandingAdsProvider({ children }: { children: React.ReactNode }) 
       .then((items) => {
         if (!active) return;
         setAds(items);
-        setNextProductId(Math.max(0, ...items.map((ad) => ad.productId)) + 1);
         setStorageError(null);
       })
       .catch((cause: unknown) => {
@@ -91,16 +88,14 @@ export function LandingAdsProvider({ children }: { children: React.ReactNode }) 
   const saveAd = useCallback(
     async (input: LandingAdInput, id?: string) => {
       const existing = ads.find((ad) => ad.id === id);
-      const productId = existing?.productId ?? nextProductId;
-      const saved = await adsApi.save(input, productId, id);
+      const saved = await adsApi.save(input, id);
       setAds((current) =>
         existing ? current.map((ad) => (ad.id === id ? saved : ad)) : [...current, saved],
       );
-      if (!existing) setNextProductId(productId + 1);
       setStorageError(null);
       return saved;
     },
-    [ads, nextProductId],
+    [ads],
   );
 
   const deleteAd = useCallback(async (id: string) => {
@@ -110,8 +105,8 @@ export function LandingAdsProvider({ children }: { children: React.ReactNode }) 
   }, []);
 
   const value = useMemo(
-    () => ({ ads, nextProductId, isLoaded, storageError, saveAd, deleteAd, subscribe }),
-    [ads, nextProductId, isLoaded, storageError, saveAd, deleteAd, subscribe],
+    () => ({ ads, isLoaded, storageError, saveAd, deleteAd, subscribe }),
+    [ads, isLoaded, storageError, saveAd, deleteAd, subscribe],
   );
 
   return <LandingAdsContext.Provider value={value}>{children}</LandingAdsContext.Provider>;

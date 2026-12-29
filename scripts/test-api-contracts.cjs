@@ -31,7 +31,9 @@ process.env.NEXT_PUBLIC_USE_MOCKS = "false";
 const { api, setUnauthorizedHandler, unwrap } = require("../src/lib/api/client.ts");
 const { servicesApi } = require("../src/lib/api/endpoints/services.ts");
 const { dashboardApi } = require("../src/lib/api/endpoints/dashboard.ts");
+const { auditLogsApi } = require("../src/lib/api/endpoints/audit-logs.ts");
 const { broadcastsApi } = require("../src/lib/api/endpoints/broadcasts.ts");
+const { adsApi } = require("../src/lib/api/endpoints/ads.ts");
 const { jobsApi } = require("../src/lib/api/endpoints/jobs.ts");
 const {
   paymentsApi,
@@ -111,6 +113,29 @@ test("invalid login preserves the 2FA flow and surfaces validation errors", asyn
     "Invalid email, Invalid password",
   );
   assert.equal(count, 1);
+});
+test("audit logs request server-side search and pagination", async () => {
+  const expected = {
+    items: [
+      {
+        id: "log-1",
+        actor: { id: "actor-1", fullName: "Ada Admin", role: "ADMIN" },
+      },
+    ],
+    total: 1,
+    limit: 50,
+    offset: 0,
+  };
+  mockFetch((url, options) => {
+    assert.equal(url, "/api/v1/admin/audit-logs?search=Ada&limit=50&offset=0");
+    assert.equal(options.method, "GET");
+    return reply(expected);
+  });
+
+  assert.deepEqual(
+    await auditLogsApi.list({ search: "Ada", limit: 50, offset: 0 }),
+    expected,
+  );
 });
 test("service writes preserve zero fees and metadata", async () => {
   mockFetch((url, options) => {
@@ -466,6 +491,16 @@ test("all-user pagination uses one backend page instead of merging role pages", 
     200,
   );
 });
+test("user list can request customer and technician roles in one paginated query", async () => {
+  mockFetch((url) => {
+    assert.equal(
+      url,
+      "/api/v1/users?roles=CUSTOMER%2CTECHNICIAN&page=1&limit=10",
+    );
+    return reply({ data: [], pagination: { total: 0, page: 1, limit: 10 } });
+  });
+  await usersApi.list({ roles: ["CUSTOMER", "TECHNICIAN"] });
+});
 test("technician identity updates use the admin profile endpoint", async () => {
   const profile = {
     id: "profile",
@@ -559,6 +594,34 @@ test("multipart uploads let fetch generate the boundary", async () => {
     return reply({ id: "ad" });
   });
   assert.equal((await api.put("/admin/ads/ad/image", form)).data.id, "ad");
+});
+
+test("landing ads save their configured destination without assigning a product route", async () => {
+  mockFetch((url, options) => {
+    assert.equal(url, "/api/v1/admin/ads");
+    const body = JSON.parse(options.body);
+    assert.equal(body.targetUrl, "https://example.com/promotion");
+    assert.equal("productId" in body, false);
+    return reply({
+      ...body,
+      id: "ad-1",
+      productId: null,
+      imageUrl: body.imageUrl,
+      isLive: true,
+      status: "Live",
+    });
+  });
+  const saved = await adsApi.save({
+    title: "Promotion",
+    description: "A new promotion for customers.",
+    image: "https://cdn.example.com/promotion.png",
+    imageAlt: "Promotion",
+    status: "Live",
+    callToAction: "Learn more",
+    targetUrl: "https://example.com/promotion",
+    isActive: true,
+  });
+  assert.equal(saved.targetUrl, "https://example.com/promotion");
 });
 
 const summaryJob = {

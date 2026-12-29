@@ -11,7 +11,7 @@ export const usersApi = {
     query: UserQuery = {},
     signal?: AbortSignal,
   ): Promise<PaginatedResponse<UserItem>> {
-    const { role, page = 1, pageSize = 10, ...filters } = query;
+    const { role, roles, page = 1, pageSize = 10, ...filters } = query;
 
     const response = await unwrap(
       api.get<{
@@ -20,6 +20,7 @@ export const usersApi = {
       }>('/users', {
         query: {
           role,
+          roles: roles?.join(','),
           search: filters.search,
           status: filters.status?.toUpperCase(),
           page,
