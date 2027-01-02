@@ -1,10 +1,5 @@
-import type { Metadata } from 'next';
-import { TechnicianBenefits } from '@/components/landing/Benefits';
+import { redirect } from 'next/navigation';
 
-export const metadata: Metadata = {
-  title: 'For technicians',
-};
-
-export default function ForTechniciansPage() {
-  return <TechnicianBenefits />;
+export default function ForTechniciansRedirectPage() {
+  redirect('/for-workers');
 }

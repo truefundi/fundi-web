@@ -1,37 +1,17 @@
-import Link from 'next/link';
-import { ArrowRight } from 'lucide-react';
 import { FeatureGrid } from './FeatureGrid';
 import { SectionHeading } from './SectionHeading';
-import { customerBenefits, technicianBenefits } from './content';
+import { customerBenefits } from './content';
 
 export function CustomerBenefits() {
   return (
-    <section id="customers" className="scroll-mt-16 bg-white py-12 sm:py-16">
+    <section
+      id="customers"
+      className="relative z-10 scroll-mt-16 pb-16 pt-8 text-zinc-400 sm:pb-20 sm:pt-12"
+    >
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-        <SectionHeading
-          title="Repairs without the guesswork"
-          description="Fundi makes getting skilled help simple, transparent and on your terms."
-        />
+        <SectionHeading dark title="Why Choose TapFundi?" />
         <div className="mt-8 sm:mt-10">
-          <FeatureGrid features={customerBenefits} />
-        </div>
-      </div>
-    </section>
-  );
-}
-
-export function TechnicianBenefits() {
-  return (
-    <section id="technicians" className="scroll-mt-16 bg-white py-12 sm:py-16">
-      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-        <SectionHeading
-          title="More jobs. Your schedule."
-          description="Electricians, plumbers, mechanics and other skilled workers: Fundi brings customers who need you right now."
-        />
-        <div className="mt-8 sm:mt-10">
-          <FeatureGrid features={technicianBenefits} />
-        </div>
-        <div className="mt-8 sm:mt-10 text-center">
+          <FeatureGrid features={customerBenefits} dark />
         </div>
       </div>
     </section>

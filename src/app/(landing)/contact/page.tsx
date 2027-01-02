@@ -1,228 +1,210 @@
-"use client";
+'use client';
 
-import { useState, type FormEvent } from "react";
-import { Mail, MapPin, Phone, Send, UserCheck, MessageSquare, Briefcase } from "lucide-react";
-
-type InquiryType = "general" | "support" | "business";
+import { useState, type FormEvent } from 'react';
 
 export default function ContactPage() {
-  const [inquiryType, setInquiryType] = useState<InquiryType>("general");
+  const [name, setName] = useState('');
+  const [email, setEmail] = useState('');
+  const [phone, setPhone] = useState('');
+  const [message, setMessage] = useState('');
+  const [sent, setSent] = useState(false);
+
+  const isFormComplete = Boolean(
+    name.trim() && email.trim() && phone.trim() && message.trim(),
+  );
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const formData = new FormData(event.currentTarget);
-    
-    const categoryLabel = 
-      inquiryType === "support" ? "[Technical Support]" : 
-      inquiryType === "business" ? "[Business & Partnerships]" : 
-      "[General Customer Inquiry]";
 
-    const rawSubject = String(formData.get("subject") ?? "");
-    const subject = `${categoryLabel} ${rawSubject}`.trim();
-
+    const subject = `[TapFundi Contact] Message from ${name.trim() || 'Website Visitor'}`;
     const body = [
-      `Inquiry Category: ${inquiryType.toUpperCase()}`,
-      `Client Name: ${formData.get("name") ?? ""}`,
-      `Phone/Contact: ${formData.get("number") ?? ""}`,
-      `Email Address: ${formData.get("email") ?? ""}`,
-      "",
-      "--- Message Details ---",
-      String(formData.get("message") ?? ""),
-    ].join("\n");
+      `Name: ${name.trim()}`,
+      `Email: ${email.trim()}`,
+      `Phone: ${phone.trim()}`,
+      '',
+      '--- Message ---',
+      message.trim(),
+    ].join('\n');
 
-    window.location.href = `mailto:support@fundi.rw?subject=${encodeURIComponent(
-      subject
+    setSent(true);
+    window.location.href = `mailto:tapfundi@gmail.com?subject=${encodeURIComponent(
+      subject,
     )}&body=${encodeURIComponent(body)}`;
   }
 
   return (
-    <section className="bg-slate-100/70 px-4 pt-6 pb-16 sm:px-6 sm:pt-8 sm:pb-20">
-      <div className="mx-auto w-full max-w-4xl">
-        {/* Header Section */}
-        <div className="mb-8 text-center">
-          <h1 className="mt-3 text-3xl font-extrabold tracking-tight text-slate-900 sm:text-4xl">
-            How can we help you today?
-          </h1>
-          <p className="mt-2 text-sm sm:text-base leading-relaxed text-slate-600 max-w-xl mx-auto">
-            Whether you&apos;re an existing client needing assistance or a new customer exploring Fundi, our team is ready to support you.
-          </p>
-        </div>
+    <section className="relative flex min-h-[100svh] items-center overflow-hidden bg-black px-4 pb-16 pt-28 text-zinc-400 sm:px-6 sm:pb-20 sm:pt-32 lg:px-8">
+      {/* Subtle primary-blue studio glow */}
+      <div
+        aria-hidden
+        className="pointer-events-none absolute -right-24 top-1/4 h-96 w-96 rounded-full bg-brand-500/10 blur-[140px]"
+      />
 
-        {/* Main Card Container */}
-        <div className="rounded-3xl border border-slate-200 bg-white p-6 sm:p-10 shadow-xl ring-1 ring-slate-900/5">
-          <form onSubmit={handleSubmit} className="space-y-6">
-            
-            {/* Inquiry Category Selector */}
-            <div>
-              <label className="block text-xs font-bold uppercase tracking-wider text-slate-800 mb-3">
-                Select topic <span className="text-amber-600">*</span>
-              </label>
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                <button
-                  type="button"
-                  onClick={() => setInquiryType("general")}
-                  className={`flex items-center justify-center gap-2 rounded-xl border p-3.5 text-xs font-semibold transition-all ${
-                    inquiryType === "general"
-                      ? "border-amber-500 bg-amber-500 text-white shadow-md"
-                      : "border-slate-300 bg-slate-50 text-slate-700 hover:border-slate-400 hover:bg-slate-100"
-                  }`}
+      <div className="relative z-10 mx-auto w-full max-w-6xl">
+        <div className="grid items-center gap-14 lg:grid-cols-12 lg:gap-12">
+          {/* Left: Sculptural staggered editorial headline */}
+          <div className="lg:col-span-6">
+            <h1 className="select-none font-light uppercase tracking-[-0.03em] text-zinc-300">
+              <span className="block text-5xl leading-[0.98] sm:text-7xl xl:text-[84px]">
+                LET&apos;S
+              </span>
+              <span className="mt-1 block pl-10 text-5xl leading-[0.98] sm:pl-20 sm:text-7xl xl:text-[84px]">
+                GET IN
+              </span>
+              <span className="mt-1 block text-5xl leading-[0.98] sm:text-7xl xl:text-[84px]">
+                TOUCH
+              </span>
+            </h1>
+          </div>
+
+          {/* Right: Minimalist underline-only form + direct contact details */}
+          <div className="lg:col-span-6 lg:pl-8">
+            <form
+              onSubmit={handleSubmit}
+              autoComplete="off"
+              className="space-y-8"
+            >
+              {/* Full Name */}
+              <div className="border-b border-white/15 pb-2.5 transition-colors focus-within:border-brand-400">
+                <label
+                  htmlFor="contact-name"
+                  className="mb-1.5 block text-[11px] font-medium uppercase tracking-[0.16em] text-zinc-500"
                 >
-                  <MessageSquare className={`h-4 w-4 ${inquiryType === "general" ? "text-white" : "text-amber-600"}`} />
-                  General Inquiry
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setInquiryType("support")}
-                  className={`flex items-center justify-center gap-2 rounded-xl border p-3.5 text-xs font-semibold transition-all ${
-                    inquiryType === "support"
-                      ? "border-amber-500 bg-amber-500 text-white shadow-md"
-                      : "border-slate-300 bg-slate-50 text-slate-700 hover:border-slate-400 hover:bg-slate-100"
-                  }`}
-                >
-                  <UserCheck className={`h-4 w-4 ${inquiryType === "support" ? "text-white" : "text-amber-600"}`} />
-                  Client Support
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setInquiryType("business")}
-                  className={`flex items-center justify-center gap-2 rounded-xl border p-3.5 text-xs font-semibold transition-all ${
-                    inquiryType === "business"
-                      ? "border-amber-500 bg-amber-500 text-white shadow-md"
-                      : "border-slate-300 bg-slate-50 text-slate-700 hover:border-slate-400 hover:bg-slate-100"
-                  }`}
-                >
-                  <Briefcase className={`h-4 w-4 ${inquiryType === "business" ? "text-white" : "text-amber-600"}`} />
-                  Technician
-                </button>
-              </div>
-            </div>
-
-            {/* Client Info Grid */}
-            <div className="grid gap-6 sm:grid-cols-3">
-              <div>
-                <label htmlFor="name" className="block text-xs font-bold uppercase tracking-wider text-slate-800 mb-2">
-                  Full Name <span className="text-amber-600">*</span>
+                  Full Name <span className="!text-white">*</span>
                 </label>
                 <input
-                  id="name"
-                  name="name"
+                  id="contact-name"
                   type="text"
-                  autoComplete="name"
                   required
-                  placeholder="Your Name"
-                  className="w-full rounded-xl border-2 border-slate-200 bg-slate-50/50 px-4 py-3 text-sm font-medium text-slate-900 placeholder:text-slate-400 outline-none transition-all duration-200 focus:border-amber-500 focus:bg-white focus:ring-4 focus:ring-amber-500/15"
+                  autoComplete="off"
+                  value={name}
+                  onChange={(event) => {
+                    setName(event.target.value);
+                    if (sent) setSent(false);
+                  }}
+                  placeholder="Enter your full name"
+                  className="w-full bg-transparent text-sm text-zinc-200 outline-none placeholder:text-zinc-600"
                 />
               </div>
 
-              <div>
-                <label htmlFor="number" className="block text-xs font-bold uppercase tracking-wider text-slate-800 mb-2">
-                  Phone Number <span className="text-amber-600">*</span>
+              {/* Email & Phone */}
+              <div className="grid grid-cols-1 gap-8 sm:grid-cols-2 sm:gap-6">
+                <div className="border-b border-white/15 pb-2.5 transition-colors focus-within:border-brand-400">
+                  <label
+                    htmlFor="contact-email"
+                    className="mb-1.5 block text-[11px] font-medium uppercase tracking-[0.16em] text-zinc-500"
+                  >
+                    Email <span className="!text-white">*</span>
+                  </label>
+                  <input
+                    id="contact-email"
+                    type="email"
+                    required
+                    autoComplete="off"
+                    value={email}
+                    onChange={(event) => {
+                      setEmail(event.target.value);
+                      if (sent) setSent(false);
+                    }}
+                    placeholder="Enter your email"
+                    className="w-full bg-transparent text-sm text-zinc-200 outline-none placeholder:text-zinc-600"
+                  />
+                </div>
+
+                <div className="border-b border-white/15 pb-2.5 transition-colors focus-within:border-brand-400">
+                  <label
+                    htmlFor="contact-phone"
+                    className="mb-1.5 block text-[11px] font-medium uppercase tracking-[0.16em] text-zinc-500"
+                  >
+                    Phone <span className="!text-white">*</span>
+                  </label>
+                  <input
+                    id="contact-phone"
+                    type="tel"
+                    required
+                    autoComplete="off"
+                    value={phone}
+                    onChange={(event) => {
+                      setPhone(event.target.value);
+                      if (sent) setSent(false);
+                    }}
+                    placeholder="+250 ..."
+                    className="w-full bg-transparent text-sm text-zinc-200 outline-none placeholder:text-zinc-600"
+                  />
+                </div>
+              </div>
+
+              {/* Message */}
+              <div className="border-b border-white/15 pb-2.5 transition-colors focus-within:border-brand-400">
+                <label
+                  htmlFor="contact-message"
+                  className="mb-1.5 block text-[11px] font-medium uppercase tracking-[0.16em] text-zinc-500"
+                >
+                  Message <span className="!text-white">*</span>
                 </label>
-                <input
-                  id="number"
-                  name="number"
-                  type="tel"
-                  autoComplete="tel"
+                <textarea
+                  id="contact-message"
                   required
-                  placeholder="078 000 0000"
-                  className="w-full rounded-xl border-2 border-slate-200 bg-slate-50/50 px-4 py-3 text-sm font-medium text-slate-900 placeholder:text-slate-400 outline-none transition-all duration-200 focus:border-amber-500 focus:bg-white focus:ring-4 focus:ring-amber-500/15"
+                  rows={2}
+                  autoComplete="off"
+                  value={message}
+                  onChange={(event) => {
+                    setMessage(event.target.value);
+                    if (sent) setSent(false);
+                  }}
+                  placeholder="Write your message..."
+                  className="w-full resize-none bg-transparent text-sm leading-relaxed text-zinc-200 outline-none placeholder:text-zinc-600"
                 />
               </div>
 
-              <div>
-                <label htmlFor="email" className="block text-xs font-bold uppercase tracking-wider text-slate-800 mb-2">
-                  Email Address
-                </label>
-                <input
-                  id="email"
-                  name="email"
-                  type="email"
-                  autoComplete="email"
-                  placeholder="client@domain.com"
-                  className="w-full rounded-xl border-2 border-slate-200 bg-slate-50/50 px-4 py-3 text-sm font-medium text-slate-900 placeholder:text-slate-400 outline-none transition-all duration-200 focus:border-amber-500 focus:bg-white focus:ring-4 focus:ring-amber-500/15"
-                />
+              {/* Submit button */}
+              <div className="flex items-center justify-between pt-2">
+                {sent ? (
+                  <p className="text-xs text-brand-400">
+                    Opening your email client to send your message...
+                  </p>
+                ) : (
+                  <span />
+                )}
+                <button
+                  type="submit"
+                  className={
+                    isFormComplete
+                      ? 'rounded-full border border-brand-500 bg-brand-500 px-8 py-2.5 text-sm font-medium text-white shadow-lg shadow-brand-500/20 transition-all duration-200 hover:bg-brand-400 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand-500'
+                      : 'rounded-full border border-white/15 bg-white/[0.04] px-8 py-2.5 text-sm font-medium text-zinc-500 transition-all duration-200 hover:border-white/25 hover:text-zinc-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white/30'
+                  }
+                >
+                  Send
+                </button>
               </div>
-            </div>
+            </form>
 
-            {/* Subject */}
-            <div>
-              <label htmlFor="subject" className="block text-xs font-bold uppercase tracking-wider text-slate-800 mb-2">
-                Subject <span className="text-amber-600">*</span>
-              </label>
-              <input
-                id="subject"
-                name="subject"
-                type="text"
-                required
-                placeholder="Brief summary of your request"
-                className="w-full rounded-xl border-2 border-slate-200 bg-slate-50/50 px-4 py-3 text-sm font-medium text-slate-900 placeholder:text-slate-400 outline-none transition-all duration-200 focus:border-amber-500 focus:bg-white focus:ring-4 focus:ring-amber-500/15"
-              />
-            </div>
-
-            {/* Message */}
-            <div>
-              <label htmlFor="message" className="block text-xs font-bold uppercase tracking-wider text-slate-800 mb-2">
-                Message <span className="text-amber-600">*</span>
-              </label>
-              <textarea
-                id="message"
-                name="message"
-                required
-                rows={4}
-                placeholder="Tell us more about how we can help..."
-                className="w-full rounded-xl border-2 border-slate-200 bg-slate-50/50 px-4 py-3 text-sm font-medium text-slate-900 placeholder:text-slate-400 outline-none transition-all duration-200 focus:border-amber-500 focus:bg-white focus:ring-4 focus:ring-amber-500/15 resize-y"
-              />
-            </div>
-
-            {/* Submit Button */}
-            <div className="pt-2 flex justify-end">
-              <button
-                type="submit"
-                className="group relative flex w-full sm:w-auto items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-amber-500 to-orange-600 py-3.5 px-8 text-sm font-bold text-white shadow-lg shadow-amber-500/25 transition-all duration-200 hover:from-amber-600 hover:to-orange-700 hover:shadow-amber-500/35 active:scale-[0.99] focus:outline-none focus:ring-2 focus:ring-amber-500 focus:ring-offset-2"
-              >
-                Send Request
-                <Send className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
-              </button>
-            </div>
-          </form>
-
-          {/* Quick Contact Cards */}
-          <div className="mt-10 border-t border-slate-200 pt-8 grid grid-cols-1 gap-4 sm:grid-cols-3">
-            <a
-              href="mailto:support@fundi.rw"
-              className="group flex items-center gap-3 rounded-2xl border border-slate-200 bg-slate-50 p-3.5 transition-all duration-200 hover:border-amber-400 hover:bg-amber-50/50 hover:shadow-md"
-            >
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-100 text-amber-700 group-hover:bg-amber-500 group-hover:text-white transition-colors">
-                <Mail className="h-5 w-5" />
+            {/* Bottom-right direct contact details */}
+            <div className="mt-14 grid grid-cols-1 gap-8 border-t border-white/10 pt-8 text-xs sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <p className="font-mono text-[11px] font-medium uppercase tracking-[0.18em] text-zinc-300">
+                  Email Us
+                </p>
+                <p className="text-zinc-500">General Inquiries</p>
+                <a
+                  href="mailto:tapfundi@gmail.com"
+                  className="inline-block text-zinc-400 underline decoration-zinc-600 underline-offset-4 transition-colors hover:text-brand-400 hover:no-underline"
+                >
+                  tapfundi@gmail.com
+                </a>
               </div>
-              <div>
-                <span className="block text-[11px] font-bold uppercase tracking-wider text-slate-500">Email Us</span>
-                <span className="text-xs font-semibold text-slate-800 group-hover:text-amber-700 transition-colors">support@fundi.rw</span>
-              </div>
-            </a>
 
-            <a
-              href="tel:+250788123456"
-              className="group flex items-center gap-3 rounded-2xl border border-slate-200 bg-slate-50 p-3.5 transition-all duration-200 hover:border-emerald-400 hover:bg-emerald-50/50 hover:shadow-md"
-            >
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-100 text-emerald-700 group-hover:bg-emerald-600 group-hover:text-white transition-colors">
-                <Phone className="h-5 w-5" />
-              </div>
-              <div>
-                <span className="block text-[11px] font-bold uppercase tracking-wider text-slate-500">Call Us</span>
-                <span className="text-xs font-semibold text-slate-800 group-hover:text-emerald-700 transition-colors">+250 788 123 456</span>
-              </div>
-            </a>
-
-            <div className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-slate-50 p-3.5">
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-sky-100 text-sky-700">
-                <MapPin className="h-5 w-5" />
-              </div>
-              <div>
-                <span className="block text-[11px] font-bold uppercase tracking-wider text-slate-500">Office</span>
-                <span className="text-xs font-semibold text-slate-800">Kigali, Rwanda</span>
+              <div className="space-y-1.5">
+                <p className="font-mono text-[11px] font-medium uppercase tracking-[0.18em] text-zinc-300">
+                  Direct Support
+                </p>
+                <p className="text-zinc-500">Available Mon – Sun</p>
+                <a
+                  href="tel:+250796591452"
+                  className="inline-block text-zinc-400 underline decoration-zinc-600 underline-offset-4 transition-colors hover:text-brand-400 hover:no-underline"
+                >
+                  +250 796 591 452
+                </a>
               </div>
             </div>
           </div>

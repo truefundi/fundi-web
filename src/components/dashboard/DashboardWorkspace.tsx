@@ -129,11 +129,11 @@ const SECTIONS: Array<{
 ];
 
 const CHART_COLORS = [
-  "#f97316",
-  "#0284c7",
-  "#16a34a",
+  "#007AFF",
+  "#00C853",
+  "#FF9500",
   "#9333ea",
-  "#e11d48",
+  "#FF3B30",
   "#0891b2",
 ];
 

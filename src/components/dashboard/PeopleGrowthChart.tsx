@@ -112,13 +112,13 @@ export function PeopleGrowthChart() {
   const series = [
     {
       name: 'Customers',
-      color: '#f97316',
+      color: '#007AFF',
       key: 'customers' as const,
       visible: visibleSeries.customers,
     },
     {
       name: 'Technicians',
-      color: '#0284c7',
+      color: '#00C853',
       key: 'technicians' as const,
       visible: visibleSeries.technicians,
     },

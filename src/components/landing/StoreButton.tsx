@@ -1,6 +1,3 @@
-// From Uiverse.io by Yaya12085 - https://uiverse.io/Yaya12085/wicked-eel-22
-// MIT License, Copyright (c) Yaya12085, Yaya12085 (Yaya Mohamed), Yaya12085 (Yaya Mohamed)
-
 import Link from 'next/link';
 import { cn } from '@/lib/utils';
 import { AppStoreIcon, GooglePlayIcon } from './store-icons';
@@ -21,8 +18,8 @@ const storeCopy: Record<Store, { caption: string; name: string; ariaLabel: strin
     ariaLabel: 'App Store, coming soon',
   },
   'google-play': {
-    caption: 'Download on the',
-    name: 'Play Store',
+    caption: 'Get it on',
+    name: 'Google Play',
     ariaLabel: 'Google Play Store, coming soon',
   },
 };
@@ -30,25 +27,29 @@ const storeCopy: Record<Store, { caption: string; name: string; ariaLabel: strin
 export function StoreButton({ store, className, tone = 'dark', href }: StoreButtonProps) {
   const copy = storeCopy[store];
   const styles = cn(
-    'inline-flex min-w-[280px] cursor-pointer items-center justify-center rounded-[18px] border px-5 py-4 text-center no-underline outline-0 transition-all duration-200 ease-in-out',
+    'group inline-flex min-w-[205px] cursor-pointer items-center justify-center rounded-full border px-5 py-3 text-left no-underline outline-0 transition-all duration-200',
     tone === 'dark'
-      ? 'border-neutral-400/80 bg-black text-white hover:bg-neutral-900'
-      : 'border-white bg-white text-slate-900 hover:bg-transparent hover:text-white',
+      ? 'border-white/15 bg-zinc-950/90 text-zinc-200 backdrop-blur-md hover:border-brand-500/70 hover:bg-brand-500/10'
+      : 'border-slate-300 bg-white text-slate-900 hover:border-brand-500 hover:bg-brand-50',
     className,
   );
 
   const content = (
     <>
-      <span className="h-11 w-11 shrink-0">
+      <span className="h-7 w-7 shrink-0">
         {store === 'app-store' ? (
-          <AppStoreIcon className="h-11 w-11" />
+          <AppStoreIcon className="h-7 w-7" />
         ) : (
-          <GooglePlayIcon className="h-11 w-11" />
+          <GooglePlayIcon className="h-7 w-7" />
         )}
       </span>
-      <span className="ml-4 flex flex-col items-start leading-none">
-        <span className="mb-1 text-sm leading-5">{copy.caption}</span>
-        <span className="text-3xl font-semibold">{copy.name}</span>
+      <span className="ml-3 flex flex-col items-start leading-tight">
+        <span className="text-[10px] font-medium uppercase tracking-[0.12em] opacity-70">
+          {copy.caption}
+        </span>
+        <span className="text-[15px] font-semibold tracking-tight">
+          {copy.name}
+        </span>
       </span>
     </>
   );

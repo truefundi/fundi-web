@@ -1,21 +1,20 @@
 import type { Metadata } from 'next';
 import { CustomerBenefits } from '@/components/landing/Benefits';
-import { CtaBanner } from '@/components/landing/CtaBanner';
 import { Hero } from '@/components/landing/Hero';
-import { ProductAds } from '@/components/landing/ProductAds';
+import { HeroPhoto } from '@/components/landing/HeroPhoto';
 
 export const metadata: Metadata = {
-  title: 'Home',
+  title: {
+    absolute: 'TapFundi',
+  },
 };
 
 export default function LandingPage() {
   return (
-    <>
+    <div className="relative overflow-hidden bg-black">
+      <HeroPhoto />
       <Hero />
       <CustomerBenefits />
-      <ProductAds />
-      <CtaBanner />
-
-    </>
+    </div>
   );
 }

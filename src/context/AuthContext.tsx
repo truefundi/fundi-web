@@ -9,7 +9,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { useRouter } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { useQueryClient } from '@tanstack/react-query';
 import { authService } from '@/lib/auth-service';
 import { setUnauthorizedHandler } from '@/lib/api-client';
@@ -99,12 +99,23 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 
 const isDevOtpEnabled = process.env.NODE_ENV === 'development';
 
+function isAuthAwareRoute(pathname: string) {
+  return (
+    pathname.startsWith('/admin') ||
+    pathname.startsWith('/dashboard') ||
+    pathname === '/login' ||
+    pathname === '/verify-2fa' ||
+    pathname === '/forgot-password'
+  );
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
+  const pathname = usePathname();
   const router = useRouter();
   const queryClient = useQueryClient();
 
   const [user, setUserState] = useState<AdminUser | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
+  const [isLoading, setIsLoading] = useState(() => isAuthAwareRoute(pathname));
   const [authenticatorSetup, setAuthenticatorSetup] =
     useState<AuthenticatorSetup | null>(null);
   const [isTwoFactorPending, setIsTwoFactorPending] = useState(false);
@@ -155,7 +166,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [clearPermissionCache, router, setUser]);
 
   useEffect(() => {
+    // Public landing pages do not need an admin session check on initial load.
+    if (!isAuthAwareRoute(pathname)) {
+      setIsLoading(false);
+      return;
+    }
+
     let active = true;
+    setIsLoading(true);
 
     async function restoreSession() {
       try {
@@ -176,7 +194,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => {
       active = false;
     };
-  }, [setUser]);
+  }, [pathname, setUser]);
 
   useEffect(() => {
     const handleUnauthorized = () => {
