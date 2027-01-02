@@ -104,7 +104,7 @@ const FILTERS = {
 
 const SELECT_CLASS =
   "h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-700 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-100";
-const SERIES_COLORS = ["#f97316", "#0284c7", "#16a34a", "#9333ea"];
+const SERIES_COLORS = ["#007AFF", "#00C853", "#FF9500", "#9333ea"];
 
 function localDateTime(date: Date) {
   const pad = (value: number) => String(value).padStart(2, "0");
@@ -451,11 +451,11 @@ function groupBy<T extends { count: number }>(
 }
 
 const CHART_COLORS = [
-  "#f97316",
-  "#0284c7",
-  "#16a34a",
+  "#007AFF",
+  "#00C853",
+  "#FF9500",
   "#9333ea",
-  "#e11d48",
+  "#FF3B30",
   "#0891b2",
 ];
 

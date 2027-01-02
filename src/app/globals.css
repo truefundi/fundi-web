@@ -4,12 +4,23 @@
 
 :root {
   --background: #f8fafc;
-  --foreground: #0c0d0f;
+  --foreground: #464a52;
+  --primary: #007AFF;
+  --primary-soft: #E8F1FF;
+  --success: #00C853;
+  --warning: #FF9500;
+  --error: #FF3B30;
+  --charcoal-muted: #525760;
+  --charcoal-muted-strong: #3f434a;
+  --charcoal-muted-soft: #6b707a;
+  --charcoal-dark-muted: #a1a1aa;
+  --charcoal-dark-soft: #878b94;
 }
 
 /* Smooth scrolling between landing-page sections, unless the user prefers reduced motion */
 html {
   scroll-behavior: smooth;
+  font-family: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -21,14 +32,53 @@ html {
 body {
   color: var(--foreground);
   background: var(--background);
-  font-family: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  font-family: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
   -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 }
 
 html[data-theme='dark'] {
   color-scheme: dark;
   --background: #0c0d0f;
-  --foreground: #e2e8f0;
+  --foreground: var(--charcoal-dark-muted);
+  --primary: #0A84FF;
+  --primary-soft: #0C1929;
+  --success: #32D74B;
+  --warning: #FF9F0A;
+  --error: #FF453A;
+}
+
+/* Unified muted charcoal typography across light surfaces */
+.text-slate-900,
+.text-slate-800,
+.text-gray-900,
+.text-gray-800,
+.text-zinc-900,
+.text-zinc-800 {
+  color: var(--charcoal-muted-strong);
+}
+
+.text-slate-700,
+.text-slate-600,
+.text-gray-700,
+.text-gray-600,
+.text-zinc-700,
+.text-zinc-600 {
+  color: var(--charcoal-muted);
+}
+
+.text-slate-500,
+.text-slate-400,
+.text-gray-500,
+.text-gray-400 {
+  color: var(--charcoal-muted-soft);
+}
+
+/* Unified muted charcoal typography on dark sections & cards (preserving colored CTA buttons) */
+:is(.bg-black, .bg-slate-900, .bg-slate-950, .bg-slate-800)
+  :is(h1, h2, h3, h4, p, li, span, a):not([class*='bg-brand']):not([class*='bg-amber']):not([class*='bg-emerald']):not([class*='bg-rose']):not([class*='text-brand']):not([class*='text-emerald']):not([class*='text-amber']):not([class*='text-rose']) {
+  color: var(--charcoal-dark-muted);
 }
 
 html[data-theme='dark'] body {
@@ -57,21 +107,21 @@ html[data-theme='dark'] .bg-slate-200 {
 }
 
 html[data-theme='dark'] .text-slate-900 {
-  color: #f8fafc;
+  color: var(--charcoal-dark-muted);
 }
 
 html[data-theme='dark'] .text-slate-800 {
-  color: #e2e8f0;
+  color: var(--charcoal-dark-muted);
 }
 
 html[data-theme='dark'] .text-slate-700,
 html[data-theme='dark'] .text-slate-600 {
-  color: #cbd5e1;
+  color: var(--charcoal-dark-muted);
 }
 
 html[data-theme='dark'] .text-slate-500,
 html[data-theme='dark'] .text-slate-400 {
-  color: #94a3b8;
+  color: var(--charcoal-dark-soft);
 }
 
 html[data-theme='dark'] .border-slate-100,
@@ -100,7 +150,9 @@ html[data-theme='dark'] .fill-slate-500 {
 }
 
 button,
-input {
+input,
+textarea,
+select {
   font: inherit;
 }
 
@@ -227,6 +279,17 @@ html[data-theme='dark'] table tbody tr:focus > td:first-child {
 }
 
 @layer utilities {
+  .chamfer-card {
+    clip-path: polygon(
+      14px 0,
+      100% 0,
+      100% calc(100% - 14px),
+      calc(100% - 14px) 100%,
+      0 100%,
+      0 14px
+    );
+  }
+
   html[data-theme='dark'] table > tbody > tr > td:first-child { background-color: #16181d; }
   html[data-theme='dark'] table > thead > tr > th:first-child { background-color: #0c0d0f; }
   html[data-theme='dark'] table > tbody > tr:hover > td:first-child,

@@ -8,19 +8,30 @@ module.exports = {
   ],
   theme: {
     extend: {
+      fontFamily: {
+        sans: [
+          'Inter',
+          'ui-sans-serif',
+          'system-ui',
+          '-apple-system',
+          'Segoe UI',
+          'Roboto',
+          'sans-serif',
+        ],
+      },
       colors: {
-        // Fundi orange, matching the mobile app (constants/colors.ts)
+        // Shared primary blue (#007AFF light / #0A84FF dark) aligned across projects
         brand: {
-          50: '#fff7ed',
-          100: '#ffedd5',
-          200: '#fed7aa',
-          300: '#fdba74',
-          400: '#fb923c',
-          500: '#f97316',
-          600: '#ea580c',
-          700: '#c2410c',
-          800: '#9a3412',
-          900: '#7c2d12',
+          50: '#E8F1FF',
+          100: '#D1E3FF',
+          200: '#A3C7FF',
+          300: '#5CA2FF',
+          400: '#0A84FF',
+          500: '#007AFF',
+          600: '#0066D6',
+          700: '#0051AD',
+          800: '#003D85',
+          900: '#0C1929',
         },
       },
     },

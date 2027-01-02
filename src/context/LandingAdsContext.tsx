@@ -29,7 +29,7 @@ const LandingAdsContext = createContext<LandingAdsContextValue | null>(null);
 export function LandingAdsProvider({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const isAdmin = pathname.startsWith('/admin');
-  const shouldLoad = pathname === '/' || pathname.startsWith('/products/') || pathname === '/admin/ads';
+  const shouldLoad = pathname === '/admin/ads';
   const [ads, setAds] = useState<LandingAd[]>([]);
   const [nextProductId, setNextProductId] = useState(1);
   const [isLoaded, setIsLoaded] = useState(false);
